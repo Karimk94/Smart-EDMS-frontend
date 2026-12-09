@@ -41,7 +41,7 @@ export function FilterBar({
     hasActiveFilters, onClearFilters, onPageReset, t, lang, theme
 }: FilterBarProps) {
     return (
-        <div className="flex items-center gap-4 mb-6 pb-6 border-b border-gray-200 dark:border-gray-700 justify-end">
+        <div className="flex items-center gap-2 -mt-2 mb-2 pb-2 border-b border-gray-200 dark:border-gray-700 justify-end sm:-mt-3 lg:-mt-4">
             <TagFilter
                 apiURL={apiURL}
                 selectedTags={selectedTags}
@@ -73,7 +73,7 @@ export function FilterBar({
             {hasActiveFilters && (
                 <button
                     onClick={onClearFilters}
-                    className="px-3 py-2 bg-gray-200 text-gray-700 text-xs font-medium rounded-md hover:bg-red-100 hover:text-red-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-red-900 dark:hover:text-red-300 transition flex items-center gap-1"
+                    className="px-3 py-1 bg-gray-200 text-gray-700 text-xs font-medium rounded-md hover:bg-red-100 hover:text-red-700 dark:bg-gray-700 dark:text-gray-200 dark:hover:bg-red-900 dark:hover:text-red-300 transition flex items-center gap-1"
                     title="Clear all active filters"
                 >
                     <Image src="/icons/close.svg" alt="" width={16} height={16} className="dark:invert" />

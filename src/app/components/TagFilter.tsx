@@ -77,7 +77,7 @@ export const TagFilter: React.FC<TagFilterProps> = ({ apiURL, selectedTags, setS
     <div className="relative" ref={wrapperRef}>
       <button
         onClick={() => isOpen ? setIsOpen(false) : handleOpen()}
-        className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-white text-sm font-medium rounded-md hover:bg-gray-100 dark:hover:bg-gray-600 transition shadow-sm"
+        className="flex items-center gap-2 px-4 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-white text-sm font-medium rounded-md hover:bg-gray-100 dark:hover:bg-gray-600 transition shadow-sm"
       >
         <Image src="/tag.svg" alt="Tags" width={20} height={20} className="invert dark:invert-0" />
         {t('tags')}

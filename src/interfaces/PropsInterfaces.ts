@@ -24,6 +24,7 @@ export interface EnhancedModalProps {
     searchMatchType?: 'like' | 'exact' | 'startsWith';
     searchMatchField?: string; // Which field was matched (e.g., 'document_content', 'title')
     searchFieldValue?: string; // The matched value/snippet returned by profile search
+    searchMatchMethod?: 'semantic' | null;
 }
 
 export interface UploadModalProps {
@@ -31,6 +32,7 @@ export interface UploadModalProps {
     apiURL: string;
     theme: 'light' | 'dark';
     t: Function;
+    onAnalyze: (uploadedFiles: UploadableFile[]) => void;
     onUploadSuccess?: (docnumbers: number[]) => void;
 }
 
@@ -63,6 +65,7 @@ export interface UploadFileItemProps {
     onRemove: () => void;
     onUpdateFileName: (id: string, newName: string) => void;
     onUpdateDateTaken: (id: string, newDate: Date | null) => void;
+    onCancel?: () => void;
     onSkipToEnd?: () => void; // Move a failed item to end of queue
     t?: (key: string) => string;
 }
@@ -384,18 +387,18 @@ export interface HeaderProps {
     isEditor: boolean;
     isSidebarOpen: boolean;
     toggleSidebar: () => void;
-    activeSection?: 'recent' | 'favorites' | 'folders';
+    activeSection?: 'recent' | 'favorites' | 'folders' | 'profilesearch';
     isLoading?: boolean;
 }
 
 export interface SidebarProps {
     isSidebarOpen: boolean;
-    activeSection: 'recent' | 'favorites' | 'folders';
-    handleSectionChange: (section: 'recent' | 'favorites' | 'folders') => void;
+    activeSection: 'recent' | 'favorites' | 'folders' | 'profilesearch';
+    handleSectionChange: (section: 'recent' | 'favorites' | 'folders' | 'profilesearch') => void;
     isShowingFullMemories: boolean;
     t: Function;
     lang: 'en' | 'ar';
-    hiddenSections?: ('recent' | 'favorites' | 'folders')[];
+    hiddenSections?: ('recent' | 'favorites' | 'folders' | 'profilesearch')[];
 }
 
 export interface SearchBarProps {

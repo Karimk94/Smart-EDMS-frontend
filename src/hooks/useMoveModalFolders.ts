@@ -1,6 +1,6 @@
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { apiClient } from '../lib/apiClient';
-import { FolderItem } from './useFolderContents';
+import { FolderContentsApiResponse, FolderItem, normalizeFolderItem } from './useFolderContents';
 
 interface UseMoveModalFoldersParams {
     parentId: string | null;
@@ -28,8 +28,10 @@ export function useMoveModalFolders({
             if (parentId) params.append('parent_id', parentId);
             params.append('scope', 'folders');
 
-            const response = await apiClient.get(`${apiURL}/folders?${params.toString()}`);
-            const allItems: FolderItem[] = response?.contents || [];
+            const response = await apiClient.get<FolderContentsApiResponse>(
+                `${apiURL}/folders?${params.toString()}`
+            );
+            const allItems = (response?.contents || []).map(normalizeFolderItem);
             // Filter only folders, excluding standard folders
             return allItems.filter((item) => item.type === 'folder' && !item.is_standard);
         },

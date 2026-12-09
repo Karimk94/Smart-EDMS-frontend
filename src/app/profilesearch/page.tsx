@@ -383,12 +383,12 @@ function ProfileSearchPageContent() {
     // Get search term for highlighting (first active criterion)
     const getSearchContext = (doc?: Document | null) => {
         if (!committedParams || committedParams.criteria.length === 0) {
-            return { searchTerm: undefined, searchMatchType: undefined, searchMatchField: undefined, searchFieldValue: undefined };
+            return { searchTerm: undefined, searchMatchType: undefined, searchMatchField: undefined, searchFieldValue: undefined, searchMatchMethod: undefined };
         }
         
         const firstCriterion = committedParams.criteria.find(c => c.type && c.keyword);
         if (!firstCriterion) {
-            return { searchTerm: undefined, searchMatchType: undefined, searchMatchField: undefined, searchFieldValue: undefined };
+            return { searchTerm: undefined, searchMatchType: undefined, searchMatchField: undefined, searchFieldValue: undefined, searchMatchMethod: undefined };
         }
 
         return {
@@ -396,6 +396,7 @@ function ProfileSearchPageContent() {
             searchMatchType: firstCriterion.matchType,
             searchMatchField: doc?.searchMatchField || firstCriterion.type?.value.display_field || undefined,
             searchFieldValue: doc?.searchFieldValue || undefined,
+            searchMatchMethod: doc?.searchMatchMethod,
         };
     };
 

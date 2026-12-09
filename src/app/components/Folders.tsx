@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAdmin } from '../../hooks/useAdmin';
 import { useDownload } from '../../hooks/useDownload';
-import { FolderItem, useFolderContents } from '../../hooks/useFolderContents';
+import { FolderItem, useFolderContentCount, useFolderContents } from '../../hooks/useFolderContents';
 import { useDeleteFolder, useMoveItemsMutation, useRenameFolder } from '../../hooks/useFolderMutations';
 import { useMoveModalFolders } from '../../hooks/useMoveModalFolders';
 import { useAuth } from '../../hooks/useAuth';
@@ -20,12 +20,25 @@ const HistoryModal = React.lazy(() => import('./HistoryModal').then(m => ({ defa
 const SecurityModal = React.lazy(() => import('./SecurityModal'));
 const ShareModal = React.lazy(() => import('./ShareModal'));
 
+const isOriginalsItem = (item?: FolderItem | null) => {
+    if (!item) return false;
+    const name = (item.name || '').toLowerCase();
+    return name === '_originals' || name === '_original' || Boolean(item.is_original);
+};
+
+const isMovableItem = (item?: FolderItem | null): boolean => {
+    if (!item || item.is_standard) return false;
+    if (item.type === 'folder' && isOriginalsItem(item)) return false;
+    return true;
+};
+
 
 
 interface FoldersProps {
     onFolderClick: (folderId: 'images' | 'videos' | 'files') => void;
     onDocumentClick?: (doc: Document) => void;
     onUploadClick: (parentId: string | null, parentName: string, files?: File[]) => void;
+    onDualUploadClick?: (parentId: string | null, parentName: string) => void;
     t: Function;
     apiURL: string;
     isEditor: boolean;
@@ -61,7 +74,7 @@ function formatDate(dateStr?: string): string {
     }).format(date);
 }
 
-export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick, onUploadClick, t, apiURL, isEditor, initialFolderId, externalRefreshTrigger, folderSearchTerm, onFolderSearchChange, onFolderSearchFetchingChange }) => {
+export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick, onUploadClick, onDualUploadClick, t, apiURL, isEditor, initialFolderId, externalRefreshTrigger, folderSearchTerm, onFolderSearchChange, onFolderSearchFetchingChange }) => {
     const searchParams = useSearchParams();
     const queryClient = useQueryClient();
 
@@ -110,9 +123,17 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         searchTerm: searchTerm,
         apiURL
     });
+    const {
+        data: folderContentCount,
+        isLoading: isFolderContentCountLoading,
+        isError: isFolderContentCountError,
+    } = useFolderContentCount({
+        parentId: currentFolderId,
+        apiURL,
+    });
 
     const [hiddenItemIds, setHiddenItemIds] = useState<Set<string>>(new Set());
-    const items = (data?.contents || []).filter((item) => !hiddenItemIds.has(item.id));
+    const items = (data?.contents || []).filter((item) => !hiddenItemIds.has(String(item.id)));
     
     const isInsideStandardFolder = ['images', 'videos', 'files'].includes(currentFolderId || '');
 
@@ -163,7 +184,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         }
 
         let actions = 4; // share, rename, permissions, delete
-        if (item.type === 'folder') actions += 2; // create subfolder + download as zip
+        if (item.type === 'folder') actions += 4; // create subfolder + download as zip + select + move folder
         if (item.type !== 'folder') actions += 1; // download
         if (hasAdminAccess) actions += 1; // history
 
@@ -236,6 +257,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     const gridAreaRef = useRef<HTMLDivElement>(null);
     const fileTileRefs = useRef<Record<string, HTMLDivElement | null>>({});
     const suppressItemClickRef = useRef(false);
+    const draggingIdsRef = useRef<Set<string>>(new Set());
 
     // Track OS-level (external) drag-over to show upload overlay
     const [isExternalDragOver, setIsExternalDragOver] = useState(false);
@@ -246,6 +268,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     const [moveBreadcrumbs, setMoveBreadcrumbs] = useState<{ id: string | null; name: string }[]>([{ id: null, name: t('home') || 'Home' }]);
     const [targetMoveFolderId, setTargetMoveFolderId] = useState<string | null>(null);
     const [moveItemIds, setMoveItemIds] = useState<string[]>([]);
+    const moveItemIdsSet = useMemo(() => new Set(moveItemIds.map(String)), [moveItemIds]);
     const [isBatchMoving, setIsBatchMoving] = useState(false);
     const [isBatchDeleting, setIsBatchDeleting] = useState(false);
     const [isBatchDownloading, setIsBatchDownloading] = useState(false);
@@ -262,9 +285,11 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
     const { showToast, removeToast } = useToast();
 
-    const selectedFiles = items.filter((item) => selectedFileIds.has(item.id) && item.type === 'file');
+    const selectedFiles = items.filter((item) => selectedFileIds.has(String(item.id)) && item.type === 'file');
     const selectedFileCount = selectedFiles.length;
-    const selectedItemCount = items.filter((item) => selectedFileIds.has(item.id)).length;
+    const selectedItems = items.filter((item) => selectedFileIds.has(String(item.id)) && !item.is_standard);
+    const selectedItemCount = selectedItems.length;
+    const selectedMovableCount = selectedItems.filter((item) => isMovableItem(item)).length;
 
 
 
@@ -613,6 +638,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         }
         // Force refetch from server, bypassing stale time cache
         queryClient.refetchQueries({ queryKey: ['folders', currentFolderId, searchTerm] });
+        queryClient.invalidateQueries({ queryKey: ['folder-content-count', currentFolderId] });
         queryClient.invalidateQueries({ queryKey: ['documents'] });
     }, [queryClient, currentFolderId, searchTerm]);
 
@@ -627,13 +653,13 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         });
     };
 
-    const hideItemsFromCurrentView = (itemIds: string[]) => {
+    const hideItemsFromCurrentView = (itemIds: (string | number)[]) => {
         if (itemIds.length === 0) return;
 
-        const idsToHide = new Set(itemIds);
+        const idsToHide = new Set(itemIds.map(String));
         setHiddenItemIds((prev) => {
             const next = new Set(prev);
-            itemIds.forEach((id) => next.add(id));
+            itemIds.forEach((id) => next.add(String(id)));
             return next;
         });
 
@@ -642,7 +668,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
             return {
                 ...previous,
-                contents: previous.contents.filter((item: FolderItem) => !idsToHide.has(item.id)),
+                contents: previous.contents.filter((item: FolderItem) => !idsToHide.has(String(item.id))),
             };
         });
     };
@@ -739,9 +765,9 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     };
 
     const handleBatchDelete = useCallback(() => {
-        if (selectedFileCount === 0) return;
+        if (selectedItemCount === 0) return;
         setBatchDeleteConfirmOpen(true);
-    }, [selectedFileCount]);
+    }, [selectedItemCount]);
 
     // --- Keyboard navigation ---
     useEffect(() => {
@@ -1044,11 +1070,46 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         };
     }, [marqueeSelection, items]);
 
-    const moveFilesToFolder = async (fileIds: string[], destinationFolderId: string | null) => {
+    const filterMovableIds = (rawIds: (string | number)[]) => {
+        const movableIds: string[] = [];
+        let skippedOriginals = false;
+        for (const id of rawIds) {
+            const idStr = String(id);
+            const matched = items.find((item) => String(item.id) === idStr);
+            if (!matched) continue;
+            if (!isMovableItem(matched)) {
+                if (matched.type === 'folder' && isOriginalsItem(matched)) {
+                    skippedOriginals = true;
+                }
+                continue;
+            }
+            movableIds.push(idStr);
+        }
+        return { movableIds, skippedOriginals };
+    };
+
+    const moveFilesToFolder = async (fileIds: (string | number)[], destinationFolderId: string | null) => {
         if (fileIds.length === 0) return;
 
-        if (destinationFolderId === currentFolderId) {
-            showToast(t('alreadyInThisFolder') || 'Selected files are already in this folder.', 'info');
+        if (destinationFolderId !== null && ['images', 'videos', 'files'].includes(String(destinationFolderId))) {
+            return;
+        }
+
+        const { movableIds, skippedOriginals } = filterMovableIds(fileIds);
+        if (movableIds.length === 0) {
+            if (skippedOriginals) {
+                showToast(t('cannotMoveOriginalsFolder') || '_Originals folders cannot be moved directly. Move the parent folder instead.', 'warning');
+            }
+            return;
+        }
+
+        if (!searchTerm && String(destinationFolderId ?? '') === String(currentFolderId ?? '')) {
+            showToast(t('alreadyInThisFolder') || 'Selected items are already in this folder.', 'info');
+            return;
+        }
+
+        if (destinationFolderId !== null && movableIds.some((id) => String(id) === String(destinationFolderId))) {
+            showToast(t('cannotMoveFolder') || 'Cannot move folder to itself or its subfolder', 'error');
             return;
         }
 
@@ -1058,16 +1119,16 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
         try {
             const itemNames = Object.fromEntries(
-                fileIds
+                movableIds
                     .map((id) => {
-                        const matched = items.find((item) => item.id === id);
-                        return matched ? [id, matched.name] : null;
+                        const matched = items.find((item) => String(item.id) === String(id));
+                        return matched ? [String(id), matched.name] : null;
                     })
                     .filter((entry): entry is [string, string] => Array.isArray(entry))
             );
 
             const result = await moveItemsMutation.mutateAsync({
-                item_ids: fileIds,
+                item_ids: movableIds,
                 destination_parent_id: destinationFolderId,
                 item_names: itemNames,
                 apiURL
@@ -1075,16 +1136,31 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
             const moved = Number(result?.moved_count || 0);
             const failed = Number(result?.failed_count || 0);
+            const movedIds: string[] = Array.isArray(result?.moved_ids) ? result.moved_ids.map(String) : [];
+            const firstFailureMsg: string | undefined = Array.isArray(result?.failed) && result.failed.length > 0
+                ? result.failed[0]?.error
+                : undefined;
 
             if (moved > 0) {
-                showToast(t('successMoving') || `Moved ${moved} file(s) successfully.`, 'success');
+                const movedItemsMeta = items.filter((item) => movedIds.includes(String(item.id)));
+                const allFolders = movedItemsMeta.length > 0 && movedItemsMeta.every((item) => item.type === 'folder');
+                const allFiles = movedItemsMeta.length > 0 && movedItemsMeta.every((item) => item.type === 'file');
+
+                if (moved === 1 && allFolders) {
+                    showToast(t('folderMoved') || 'Folder moved successfully', 'success');
+                } else if (allFiles) {
+                    showToast(t('successMoving') || `Moved ${moved} file(s) successfully.`, 'success');
+                } else {
+                    showToast(
+                        (t('itemsMovedSuccess') || 'Moved {count} item(s) successfully.').replace('{count}', String(moved)),
+                        'success'
+                    );
+                }
+
+                hideItemsFromCurrentView(movedIds.length > 0 ? movedIds : movableIds);
             }
             if (failed > 0) {
-                showToast(t('errorMoving') || `${failed} file(s) could not be moved.`, 'error');
-            }
-
-            if (moved > 0 && failed === 0) {
-                hideItemsFromCurrentView(fileIds);
+                showToast(firstFailureMsg || t('errorMovingItems') || `${failed} item(s) could not be moved.`, 'error');
             }
 
             clearSelection();
@@ -1095,7 +1171,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
             refreshCurrentView(true);
         } catch (error: any) {
             setIsOperationLoading(false);
-            showToast(t('errorMoving') || `Error moving files: ${error.message || 'Unknown error'}`, 'error');
+            showToast(t('errorMovingItems') || `Error moving items: ${error.message || 'Unknown error'}`, 'error');
         } finally {
             setIsBatchMoving(false);
             if (!didTriggerRefresh) {
@@ -1114,22 +1190,30 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         setMoveItemIds([]);
     };
 
-    const openMoveModal = async (fileIds: string[]) => {
-        if (fileIds.length === 0) return;
+    const openMoveModal = async (fileIds: (string | number)[]) => {
+        const { movableIds, skippedOriginals } = filterMovableIds(fileIds);
+        if (movableIds.length === 0) {
+            if (skippedOriginals) {
+                showToast(t('cannotMoveOriginalsFolder') || '_Originals folders cannot be moved directly. Move the parent folder instead.', 'warning');
+            }
+            return;
+        }
 
-        setMoveItemIds(fileIds);
+        setMoveItemIds(movableIds);
         setIsMoveModalOpen(true);
         setMoveCurrentFolderId(null);
         setMoveBreadcrumbs([{ id: null, name: t('home') || 'Home' }]);
-        setTargetMoveFolderId(currentFolderId);
+        setTargetMoveFolderId(isInsideStandardFolder ? null : currentFolderId);
         // No need to manually fetch - hook will load data automatically
     };
 
     const handleMoveModalNavigate = async (folder: FolderItem) => {
-        const nextBreadcrumbs = [...moveBreadcrumbs, { id: folder.id, name: folder.name }];
-        setMoveCurrentFolderId(folder.id);
+        const folderId = String(folder.id);
+        if (moveItemIdsSet.has(folderId)) return;
+        const nextBreadcrumbs = [...moveBreadcrumbs, { id: folderId, name: folder.name }];
+        setMoveCurrentFolderId(folderId);
         setMoveBreadcrumbs(nextBreadcrumbs);
-        setTargetMoveFolderId(folder.id);
+        setTargetMoveFolderId(folderId);
         // Hook automatically fetches data based on moveCurrentFolderId change
     };
 
@@ -1142,9 +1226,123 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         // Hook automatically fetches data based on moveCurrentFolderId change
     };
 
+    const handleItemDragStart = (e: React.DragEvent, item: FolderItem, isSelected: boolean) => {
+        if (!isEditor || !isMovableItem(item)) {
+            e.preventDefault();
+            return;
+        }
+
+        const rawIds = isSelected && selectedItemCount > 1
+            ? Array.from(selectedFileIds)
+            : [String(item.id)];
+        const { movableIds } = filterMovableIds(rawIds);
+
+        if (movableIds.length === 0) {
+            e.preventDefault();
+            return;
+        }
+
+        draggingIdsRef.current = new Set(movableIds);
+        e.dataTransfer.setData('application/json', JSON.stringify({ fileIds: movableIds }));
+        e.dataTransfer.effectAllowed = 'move';
+
+        // Custom drag ghost with count badge
+        if (movableIds.length > 1 && dragGhostRef.current) {
+            const ghost = dragGhostRef.current;
+            ghost.textContent = `${movableIds.length} items`;
+            ghost.style.display = 'flex';
+            document.body.appendChild(ghost);
+            e.dataTransfer.setDragImage(ghost, 40, 20);
+            requestAnimationFrame(() => {
+                ghost.style.display = 'none';
+                if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
+            });
+        }
+    };
+
+    const handleItemDragEnd = () => {
+        draggingIdsRef.current = new Set();
+        setDragOverFolderId(null);
+    };
+
+    const handleFolderDragOver = (e: React.DragEvent, folder: FolderItem) => {
+        if (!isEditor) return;
+        if (folder.type !== 'folder' || folder.is_standard) {
+            setDragOverFolderId(null);
+            return;
+        }
+        const folderId = String(folder.id);
+        if (!isOsDrag(e) && draggingIdsRef.current.has(folderId)) {
+            if (dragOverFolderId === folderId) setDragOverFolderId(null);
+            return;
+        }
+        e.preventDefault();
+        setDragOverFolderId(folderId);
+    };
+
+    const handleFolderDrop = async (e: React.DragEvent, destinationFolder: FolderItem) => {
+        if (!isEditor || destinationFolder.type !== 'folder' || destinationFolder.is_standard) return;
+        e.preventDefault();
+        e.stopPropagation(); // prevent grid-level OS-drop handler firing
+        setDragOverFolderId(null);
+
+        // If this is an OS file drag, upload to this folder
+        if (isOsDrag(e)) {
+            externalDragCounterRef.current = 0;
+            setIsExternalDragOver(false);
+
+            let collectedFiles: File[] = [];
+            const dragItems = Array.from(e.dataTransfer.items);
+            if (dragItems.length > 0 && typeof dragItems[0].webkitGetAsEntry === 'function') {
+                const entries = dragItems
+                    .map((dragItem) => dragItem.webkitGetAsEntry())
+                    .filter((entry): entry is FileSystemEntry => entry !== null);
+                const nested = await Promise.all(entries.map(readFilesFromEntry));
+                nested.forEach((f) => collectedFiles.push(...f));
+            } else {
+                collectedFiles = Array.from(e.dataTransfer.files);
+            }
+
+            if (collectedFiles.length > 0) {
+                onUploadClick(String(destinationFolder.id), destinationFolder.name, collectedFiles);
+            }
+            return;
+        }
+
+        let draggedIds: (string | number)[] = [];
+        try {
+            const raw = e.dataTransfer.getData('application/json');
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed?.fileIds)) {
+                    draggedIds = parsed.fileIds;
+                }
+            }
+        } catch {
+            draggedIds = [];
+        }
+
+        const rawIds = draggedIds.length > 0 ? draggedIds : Array.from(selectedFileIds);
+        const { movableIds, skippedOriginals } = filterMovableIds(rawIds);
+        if (movableIds.length === 0) {
+            if (skippedOriginals) {
+                showToast(t('cannotMoveOriginalsFolder') || '_Originals folders cannot be moved directly. Move the parent folder instead.', 'warning');
+            }
+            return;
+        }
+
+        if (movableIds.some((id) => String(id) === String(destinationFolder.id))) {
+            showToast(t('cannotMoveFolder') || 'Cannot move folder to itself or its subfolder', 'warning');
+            return;
+        }
+
+        // Stage the move — show confirmation dialog instead of moving immediately
+        setPendingMoveConfirm({ fileIds: movableIds, destination: destinationFolder });
+    };
+
     const executeBatchDelete = async () => {
         setBatchDeleteConfirmOpen(false);
-        if (selectedFileCount === 0) return;
+        if (selectedItemCount === 0) return;
 
         setIsOperationLoading(true);
         setIsBatchDeleting(true);
@@ -1155,21 +1353,21 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         let didTriggerRefresh = false;
 
         try {
-            await Promise.all(Array.from(selectedFileIds).map(async (id) => {
+            await Promise.all(selectedItems.map(async ({ id }) => {
                 try {
                     await deleteFolderMutation.mutateAsync({ id, force: false, apiURL });
                     deleted += 1;
-                    deletedIds.push(id);
+                    deletedIds.push(String(id));
                 } catch {
                     failed += 1;
                 }
             }));
 
             if (deleted > 0) {
-                showToast(t('successDeleting') || `Deleted ${deleted} file(s) successfully.`, 'success');
+                showToast(t('successDeleting') || `Deleted ${deleted} item(s) successfully.`, 'success');
             }
             if (failed > 0) {
-                showToast(t('errorDeleting') || `${failed} file(s) could not be deleted.`, 'error');
+                showToast(t('errorDeleting') || `${failed} item(s) could not be deleted.`, 'error');
             }
 
             hideItemsFromCurrentView(deletedIds);
@@ -1192,10 +1390,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         let downloaded = 0;
         let failed = 0;
 
-        for (const fileId of Array.from(selectedFileIds)) {
-            const item = items.find(i => i.id === fileId);
-            if (!item) continue;
-            
+        for (const item of selectedFiles) {
             const mediaType = getMediaType(item);
             const toastId = showToast((t('downloadingFile') || "Downloading ") + item.name + "...", 'info', 'subtle', 0);
             
@@ -1296,20 +1491,20 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
         setContextMenu({ ...contextMenu, visible: false });
 
-        if (action === 'select' && targetItem.type === 'file') {
+        if (action === 'select' && !targetItem.is_standard) {
             setIsSelectionMode(true);
             setSelectedFileIds((prev) => {
                 const next = new Set(prev);
-                next.add(targetItem.id);
+                next.add(String(targetItem.id));
                 return next;
             });
             return;
         }
 
-        if (action === 'deselect' && targetItem.type === 'file') {
+        if (action === 'deselect' && !targetItem.is_standard) {
             setSelectedFileIds((prev) => {
                 const next = new Set(prev);
-                next.delete(targetItem.id);
+                next.delete(String(targetItem.id));
                 return next;
             });
             return;
@@ -1347,7 +1542,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         else if (action === 'downloadZip') {
             handleDownloadFolderZip(targetItem);
         }
-        else if (action === 'moveFile' && targetItem.type === 'file') {
+        else if ((action === 'moveFile' || action === 'moveFolder') && !targetItem.is_standard) {
             openMoveModal([targetItem.id]);
         }
         else if (action === 'moveSelected') {
@@ -1638,8 +1833,8 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
 
             <div className="relative border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-[#252525]">
-                <div className="flex items-center justify-between px-6 py-4">
-                    <nav className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300 overflow-x-auto no-scrollbar flex-grow">
+                <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-6 sm:py-4">
+                    <nav className="flex w-full min-w-0 items-center space-x-2 overflow-x-auto no-scrollbar text-sm text-gray-600 dark:text-gray-300">
                         {breadcrumbs.length > 1 && (
                             <button
                                 onClick={() => handleBreadcrumbClick(breadcrumbs.length - 2)}
@@ -1658,6 +1853,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                     onClick={() => handleBreadcrumbClick(index)}
                                     onDragOver={(e) => {
                                         if (!isEditor || index === breadcrumbs.length - 1) return;
+                                        if (crumb.id !== null && ['images', 'videos', 'files'].includes(String(crumb.id))) return;
                                         e.preventDefault();
                                         e.stopPropagation();
                                         e.dataTransfer.dropEffect = 'move';
@@ -1667,14 +1863,29 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                     onDrop={(e) => {
                                         setDragOverCrumbIndex(null);
                                         if (!isEditor || index === breadcrumbs.length - 1) return;
+                                        if (crumb.id !== null && ['images', 'videos', 'files'].includes(String(crumb.id))) return;
                                         e.preventDefault();
                                         e.stopPropagation();
                                         try {
-                                            const payloadStr = e.dataTransfer.getData('text/plain');
-                                            if (!payloadStr) return;
-                                            const payload = JSON.parse(payloadStr);
-                                            if (payload && payload.source === 'edms-folders-grid' && payload.ids && payload.ids.length > 0) {
-                                                moveFilesToFolder(payload.ids, crumb.id);
+                                            let idsToMove: (string | number)[] = [];
+                                            const jsonRaw = e.dataTransfer.getData('application/json');
+                                            if (jsonRaw) {
+                                                const parsed = JSON.parse(jsonRaw);
+                                                if (Array.isArray(parsed?.fileIds)) {
+                                                    idsToMove = parsed.fileIds;
+                                                }
+                                            }
+                                            if (idsToMove.length === 0) {
+                                                const payloadStr = e.dataTransfer.getData('text/plain');
+                                                if (payloadStr) {
+                                                    const payload = JSON.parse(payloadStr);
+                                                    if (payload && payload.source === 'edms-folders-grid' && Array.isArray(payload.ids)) {
+                                                        idsToMove = payload.ids;
+                                                    }
+                                                }
+                                            }
+                                            if (idsToMove.length > 0) {
+                                                moveFilesToFolder(idsToMove, crumb.id);
                                             }
                                         } catch (err) {
                                             console.error("Error parsing drop payload", err);
@@ -1688,7 +1899,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                         ))}
                     </nav>
 
-                    <div className="flex items-center space-x-3 ml-4">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-2">
                         {/* Internal Search Bar Removed - Now using Global Header Search Bar */}
 
                         <button
@@ -1703,7 +1914,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                             <Image src="/icons/refresh.svg" alt="" width={20} height={20} className={`${isRefreshing || isFetching ? 'animate-spin' : ''} dark:invert`} />
                         </button>
 
-                        <div className="flex items-center mx-2 gap-2">
+                        <div className="flex shrink-0 items-center gap-2">
                             <span className="text-sm text-gray-500 dark:text-gray-400">{t('groupBy') || 'Group By:'}</span>
                             <select
                                 value={groupBy}
@@ -1715,7 +1926,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                             </select>
                         </div>
 
-                        <div className="flex bg-gray-200 dark:bg-gray-700 rounded-lg p-1 mx-2">
+                        <div className="flex shrink-0 bg-gray-200 dark:bg-gray-700 rounded-lg p-1">
                             <button
                                 onClick={() => handleToggleViewMode('grid')}
                                 disabled={isUpdatingViewMode}
@@ -1745,7 +1956,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                         {isEditor && (
                             <button
                                 onClick={toggleSelectionMode}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition shadow-sm text-sm font-medium ${isSelectionMode ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white hover:bg-gray-300 dark:hover:bg-gray-600'}`}
+                                className={`flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 rounded-lg transition shadow-sm text-sm font-medium ${isSelectionMode ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white hover:bg-gray-300 dark:hover:bg-gray-600'}`}
                             >
                                 <Image src="/icons/select.svg" alt="" width={20} height={20} className="dark:invert" />
                                 {isSelectionMode ? (t('doneSelecting') || 'Done') : (t('select') || 'Select')}
@@ -1754,15 +1965,26 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
                         {isEditor && (<button
                             onClick={() => onUploadClick(currentFolderId, getCurrentFolderName())}
-                            className="flex items-center gap-2 px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition shadow-sm text-sm font-medium"
+                            className="flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition shadow-sm text-sm font-medium"
                         >
                             <Image src="/upload.svg" alt="" width={20} height={20} className="invert dark:invert-0" />
                             {t('upload')}
                         </button>
                         )}
 
+                        {isEditor && onDualUploadClick && (
+                            <button
+                                onClick={() => onDualUploadClick(currentFolderId, getCurrentFolderName())}
+                                className="flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition shadow-sm text-sm font-medium"
+                                title={t('dualUploadHint') || 'Upload edited photos paired with their originals'}
+                            >
+                                <Image src="/upload.svg" alt="" width={20} height={20} className="invert dark:invert-0" />
+                                {t('dualUpload') || 'Upload with Originals'}
+                            </button>
+                        )}
+
                         {isEditor && (
-                            <button onClick={() => setShowCreateModal(true)} className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-md text-sm font-medium">
+                            <button onClick={() => setShowCreateModal(true)} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-md text-sm font-medium">
                                 <Image src="/icons/plus.svg" alt="" width={20} height={20} className="dark:invert" />
                                 {t('createFolder')}
                             </button>
@@ -1771,15 +1993,15 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                 </div>
 
                 {isSelectionMode && isEditor && selectedItemCount > 1 && (
-                    <div className="absolute inset-0 z-10 flex items-center justify-between px-6 bg-blue-50 dark:bg-blue-950/90 border-b border-blue-200 dark:border-blue-800">
+                    <div className="absolute inset-0 z-10 flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6 bg-blue-50 dark:bg-blue-950/90 border-b border-blue-200 dark:border-blue-800">
                         <span className="text-sm font-medium text-blue-900 dark:text-blue-200">
                             {(t('selectedFilesCount') || `${selectedItemCount} item(s) selected`).replace('{count}', String(selectedItemCount))}
                         </span>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <button
                                 onClick={handleBatchDownload}
                                 disabled={isBatchMoving || isBatchDeleting || isBatchDownloading || selectedFileCount === 0}
-                                className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 flex items-center gap-1"
+                                className="flex items-center gap-1 whitespace-nowrap rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-60"
                             >
                                 {isBatchDownloading ? (
                                     <>
@@ -1795,8 +2017,8 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                             </button>
                             <button
                                 onClick={() => openMoveModal(Array.from(selectedFileIds))}
-                                disabled={isBatchMoving || isBatchDeleting || isBatchDownloading || selectedItemCount === 0}
-                                className="px-3 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60"
+                                disabled={isBatchMoving || isBatchDeleting || isBatchDownloading || selectedMovableCount === 0}
+                                className="whitespace-nowrap rounded-md bg-blue-600 px-3 py-1.5 text-sm text-white hover:bg-blue-700 disabled:opacity-60"
                             >
                                 {isBatchMoving ? (t('moving')) : (t('move') || 'Move')}
                             </button>
@@ -1805,21 +2027,21 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 isLoading={isBatchDeleting}
                                 loadingText={t('deleting') || 'Deleting...'}
                                 disabled={isBatchMoving || isBatchDownloading || selectedItemCount === 0}
-                                className="px-3 py-1.5 text-sm rounded-md bg-red-600 text-white hover:bg-red-700 disabled:opacity-60"
+                                className="whitespace-nowrap rounded-md bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 disabled:opacity-60"
                             >
                                 {t('delete') || 'Delete'}
                             </LoadingButton>
                             <button
                                 onClick={clearSelection}
                                 disabled={isBatchMoving || isBatchDeleting || isBatchDownloading}
-                                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-60"
+                                className="whitespace-nowrap rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
                             >
                                 {t('clear') || 'Clear'}
                             </button>
                             <button
                                 onClick={toggleSelectionMode}
                                 disabled={isBatchMoving || isBatchDeleting || isBatchDownloading}
-                                className="px-3 py-1.5 text-sm rounded-md border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-60"
+                                className="whitespace-nowrap rounded-md border border-gray-300 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
                             >
                                 {t('doneSelecting') || 'Done'}
                             </button>
@@ -1929,65 +2151,16 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                                 onClick={(e) => handleItemClick(item, e)}
                                                 onDoubleClick={() => handleItemDoubleClick(item)}
                                                 onContextMenu={(e) => handleRightClick(e, item)}
-                                                onDragOver={(e) => {
-                                                    if (!isEditor) return;
-                                                    e.preventDefault();
-                                                    setDragOverFolderId(item.id);
-                                                }}
+                                                draggable={isEditor && isMovableItem(item)}
+                                                onDragStart={(e) => handleItemDragStart(e, item, isSelected)}
+                                                onDragEnd={handleItemDragEnd}
+                                                onDragOver={(e) => handleFolderDragOver(e, item)}
                                                 onDragLeave={() => {
-                                                    if (dragOverFolderId === item.id) {
+                                                    if (dragOverFolderId === String(item.id)) {
                                                         setDragOverFolderId(null);
                                                     }
                                                 }}
-                                                onDrop={async (e) => {
-                                                    if (!isEditor) return;
-                                                    e.preventDefault();
-                                                    e.stopPropagation(); // prevent grid-level OS-drop handler firing
-                                                    setDragOverFolderId(null);
-
-                                                    // If this is an OS file drag, upload to this folder
-                                                    if (isOsDrag(e)) {
-                                                        externalDragCounterRef.current = 0;
-                                                        setIsExternalDragOver(false);
-
-                                                        let collectedFiles: File[] = [];
-                                                        const dragItems = Array.from(e.dataTransfer.items);
-                                                        if (dragItems.length > 0 && typeof dragItems[0].webkitGetAsEntry === 'function') {
-                                                            const entries = dragItems
-                                                                .map((dragItem) => dragItem.webkitGetAsEntry())
-                                                                .filter((entry): entry is FileSystemEntry => entry !== null);
-                                                            const nested = await Promise.all(entries.map(readFilesFromEntry));
-                                                            nested.forEach((f) => collectedFiles.push(...f));
-                                                        } else {
-                                                            collectedFiles = Array.from(e.dataTransfer.files);
-                                                        }
-
-                                                        if (collectedFiles.length > 0) {
-                                                            onUploadClick(item.id, item.name, collectedFiles);
-                                                        }
-                                                        return;
-                                                    }
-
-                                                    // Only handle internal file drags
-                                                    let draggedIds: string[] = [];
-                                                    try {
-                                                        const raw = e.dataTransfer.getData('application/json');
-                                                        if (raw) {
-                                                            const parsed = JSON.parse(raw);
-                                                            if (Array.isArray(parsed?.fileIds)) {
-                                                                draggedIds = parsed.fileIds;
-                                                            }
-                                                        }
-                                                    } catch {
-                                                        draggedIds = [];
-                                                    }
-
-                                                    const idsToMove = draggedIds.length > 0 ? draggedIds : Array.from(selectedFileIds);
-                                                    if (idsToMove.length === 0) return;
-
-                                                    // Stage the move — show confirmation dialog instead of moving immediately
-                                                    setPendingMoveConfirm({ fileIds: idsToMove, destination: item });
-                                                }}
+                                                onDrop={(e) => handleFolderDrop(e, item)}
                                                 className={`group relative flex flex-col items-center p-4 rounded-xl cursor-pointer transition-all duration-200 border hover:bg-gray-50 hover:shadow-sm dark:hover:bg-[#2c2c2c] ${isDragOverTarget ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30 dark:border-blue-500' : isSelected ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-transparent hover:border-gray-200 dark:hover:border-gray-700'} ${isFocused ? 'ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-[#1e1e1e]' : ''}`}
                                             >
                                                 {/* Downloading overlay (ZIP download) */}
@@ -1998,7 +2171,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                                     </div>
                                                 )}
                                                 {/* Grip / drag icon on selected folders */}
-                                                {isSelected && isEditor && (
+                                                {isSelected && isEditor && isMovableItem(item) && (
                                                     <div className="absolute top-1 left-1/2 -translate-x-1/2 z-10 transition-opacity duration-200 cursor-grab active:cursor-grabbing select-none" title={t('dragToMove') || 'Drag to move'}>
                                                         <svg width="16" height="10" viewBox="0 0 16 10" fill="currentColor" className="text-gray-400 dark:text-gray-500">
                                                             <circle cx="4" cy="2" r="1.2"/><circle cx="8" cy="2" r="1.2"/><circle cx="12" cy="2" r="1.2"/>
@@ -2060,27 +2233,8 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                             onDoubleClick={() => handleItemDoubleClick(item)}
                                             onContextMenu={(e) => handleRightClick(e, item)}
                                             draggable={isEditor}
-                                            onDragStart={(e) => {
-                                                const payloadIds = isSelected && selectedItemCount > 1
-                                                    ? Array.from(selectedFileIds)
-                                                    : [item.id];
-                                                e.dataTransfer.setData('application/json', JSON.stringify({ fileIds: payloadIds }));
-                                                e.dataTransfer.effectAllowed = 'move';
-
-                                                // Custom drag ghost with count badge
-                                                if (payloadIds.length > 1 && dragGhostRef.current) {
-                                                    const ghost = dragGhostRef.current;
-                                                    ghost.textContent = `${payloadIds.length} items`;
-                                                    ghost.style.display = 'flex';
-                                                    document.body.appendChild(ghost);
-                                                    e.dataTransfer.setDragImage(ghost, 40, 20);
-                                                    requestAnimationFrame(() => {
-                                                        ghost.style.display = 'none';
-                                                        if (ghost.parentNode) ghost.parentNode.removeChild(ghost);
-                                                    });
-                                                }
-                                            }}
-                                            onDragEnd={() => setDragOverFolderId(null)}
+                                            onDragStart={(e) => handleItemDragStart(e, item, isSelected)}
+                                            onDragEnd={handleItemDragEnd}
                                             className={`group relative flex flex-col items-center p-4 rounded-xl cursor-pointer transition-all duration-200 border hover:bg-gray-50 hover:border-gray-200 hover:shadow-sm dark:hover:bg-[#2c2c2c] dark:hover:border-gray-700 ${isSelected ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-transparent'} ${isFocused ? 'ring-2 ring-blue-400 ring-offset-1 dark:ring-offset-[#1e1e1e]' : ''}`}
                                         >
                                             {/* Downloading overlay */}
@@ -2181,69 +2335,14 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                                         onClick={(e) => handleItemClick(item, e)}
                                                         onDoubleClick={() => handleItemDoubleClick(item)}
                                                         onContextMenu={(e) => handleRightClick(e, item)}
-                                                        draggable={isEditor}
-                                                        onDragOver={!isFile ? (e) => {
-                                                            if (!isEditor) return;
-                                                            e.preventDefault();
-                                                            setDragOverFolderId(item.id);
-                                                        } : undefined}
+                                                        draggable={isEditor && isMovableItem(item)}
+                                                        onDragOver={!isFile ? (e) => handleFolderDragOver(e, item) : undefined}
                                                         onDragLeave={!isFile ? () => {
-                                                            if (dragOverFolderId === item.id) setDragOverFolderId(null);
+                                                            if (dragOverFolderId === String(item.id)) setDragOverFolderId(null);
                                                         } : undefined}
-                                                        onDrop={!isFile ? async (e) => {
-                                                            if (!isEditor) return;
-                                                            e.preventDefault(); e.stopPropagation();
-                                                            setDragOverFolderId(null);
-
-                                                            // If this is an OS file drag, upload to this folder
-                                                            if (isOsDrag(e)) {
-                                                                externalDragCounterRef.current = 0;
-                                                                setIsExternalDragOver(false);
-
-                                                                let collectedFiles: File[] = [];
-                                                                const dragItems = Array.from(e.dataTransfer.items);
-                                                                if (dragItems.length > 0 && typeof dragItems[0].webkitGetAsEntry === 'function') {
-                                                                    const entries = dragItems
-                                                                        .map((dragItem) => dragItem.webkitGetAsEntry())
-                                                                        .filter((entry): entry is FileSystemEntry => entry !== null);
-                                                                    const nested = await Promise.all(entries.map(readFilesFromEntry));
-                                                                    nested.forEach((f) => collectedFiles.push(...f));
-                                                                } else {
-                                                                    collectedFiles = Array.from(e.dataTransfer.files);
-                                                                }
-
-                                                                if (collectedFiles.length > 0) {
-                                                                    onUploadClick(item.id, item.name, collectedFiles);
-                                                                }
-                                                                return;
-                                                            }
-
-                                                            let draggedIds: string[] = [];
-                                                            try {
-                                                                const raw = e.dataTransfer.getData('application/json');
-                                                                if (raw) {
-                                                                    const parsed = JSON.parse(raw);
-                                                                    if (Array.isArray(parsed?.fileIds)) draggedIds = parsed.fileIds;
-                                                                }
-                                                            } catch { draggedIds = []; }
-                                                            const idsToMove = draggedIds.length > 0 ? draggedIds : Array.from(selectedFileIds);
-                                                            if (idsToMove.length === 0) return;
-                                                            setPendingMoveConfirm({ fileIds: idsToMove, destination: item });
-                                                        } : undefined}
-                                                        onDragStart={(e) => {
-                                                            const payloadIds = isSelected && selectedItemCount > 1 ? Array.from(selectedFileIds) : [item.id];
-                                                            e.dataTransfer.setData('application/json', JSON.stringify({ fileIds: payloadIds }));
-                                                            e.dataTransfer.effectAllowed = 'move';
-                                                            if (payloadIds.length > 1 && dragGhostRef.current) {
-                                                                const ghost = dragGhostRef.current;
-                                                                ghost.textContent = `${payloadIds.length} items`;
-                                                                ghost.style.display = 'flex';
-                                                                document.body.appendChild(ghost);
-                                                                e.dataTransfer.setDragImage(ghost, 40, 20);
-                                                                requestAnimationFrame(() => { ghost.style.display = 'none'; if (ghost.parentNode) ghost.parentNode.removeChild(ghost); });
-                                                            }
-                                                        }}
-                                                        onDragEnd={() => setDragOverFolderId(null)}
+                                                        onDrop={!isFile ? (e) => handleFolderDrop(e, item) : undefined}
+                                                        onDragStart={(e) => handleItemDragStart(e, item, isSelected)}
+                                                        onDragEnd={handleItemDragEnd}
                                                         className={`group cursor-pointer transition-colors ${isDragOverTarget ? 'bg-blue-50 dark:bg-blue-900/30' : isSelected ? 'bg-blue-50 dark:bg-blue-900/20' : 'hover:bg-gray-50 dark:hover:bg-[#2c2c2c]'} ${isFocused ? 'ring-2 ring-inset ring-blue-400' : ''}`}
                                                     >
                                                         <td className="px-4 py-3 flex items-center gap-3 relative">
@@ -2253,7 +2352,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                                                     <span className="text-xs text-gray-500 dark:text-gray-400 ml-2">{t('downloading') || 'Downloading...'}</span>
                                                                 </div>
                                                             )}
-                                                            {isSelected && isEditor && (
+                                                            {isSelected && isEditor && isMovableItem(item) && (
                                                                 <div className="absolute left-1 cursor-grab active:cursor-grabbing text-gray-400" title={t('dragToMove') || 'Drag to move'}>
                                                                     <svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2" cy="4" r="1.2"/><circle cx="2" cy="8" r="1.2"/><circle cx="2" cy="12" r="1.2"/><circle cx="7" cy="4" r="1.2"/><circle cx="7" cy="8" r="1.2"/><circle cx="7" cy="12" r="1.2"/></svg>
                                                                 </div>
@@ -2315,6 +2414,17 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                             {items.length === 0 && (
                                 <div className="flex flex-col items-center justify-center py-20 text-gray-400">
                                     <p>{searchTerm ? t('noDocumentsFound') : (t('emptyFolder') || "This folder is empty.")}</p>
+                                </div>
+                            )}
+                            {currentFolderId !== null && (
+                                <div className="mt-6 border-t border-gray-200 dark:border-gray-700 pt-3 text-center text-sm text-gray-500 dark:text-gray-400">
+                                    {isFolderContentCountLoading ? (
+                                        <Spinner size="xs" />
+                                    ) : isFolderContentCountError ? (
+                                        t('errorLoading') || 'Unable to load count'
+                                    ) : (
+                                        <>{folderContentCount ?? 0} {folderContentCount === 1 ? (t('file') || 'file') : (t('files') || 'files')}</>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -2479,13 +2589,13 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
                     {contextMenu.item && (
                         <>
-                            {contextMenu.item.type === 'file' && (
+                            {!contextMenu.item.is_standard && (
                                 <button
-                                    onClick={() => handleContextMenuAction(selectedFileIds.has(contextMenu.item!.id) ? 'deselect' : 'select')}
+                                    onClick={() => handleContextMenuAction(selectedFileIds.has(String(contextMenu.item!.id)) ? 'deselect' : 'select')}
                                     className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 flex items-center gap-2"
                                 >
                                     <Image src="/icons/select.svg" width={16} height={16} className="dark:invert" alt="" />
-                                    {selectedFileIds.has(contextMenu.item.id)
+                                    {selectedFileIds.has(String(contextMenu.item.id))
                                         ? (t('deselect') || 'Deselect')
                                         : (
                                             <span className="flex w-full items-center justify-between gap-3">
@@ -2496,24 +2606,38 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 </button>
                             )}
 
-                            {isSelectionMode && contextMenu.item.type === 'file' && selectedFileCount > 0 && selectedFileIds.has(contextMenu.item.id) && (
+                            {isSelectionMode && !contextMenu.item.is_standard && selectedItemCount > 1 && selectedFileIds.has(String(contextMenu.item.id)) && (
                                 <>
-                                    <button
-                                        onClick={() => handleContextMenuAction('moveSelected')}
-                                        className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 flex items-center gap-2"
-                                    >
-                                        <Image src="/icons/move-selected.svg" width={16} height={16} className="dark:invert" alt="" />
-                                        {t('moveSelected') || 'Move selected'}
-                                    </button>
-                                    <button
-                                        onClick={() => handleContextMenuAction('deleteSelected')}
-                                        className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 flex items-center gap-2"
-                                    >
-                                        <Image src="/icons/trash.svg" width={16} height={16} className="dark:invert" alt="" />
-                                        {t('deleteSelected') || 'Delete selected'}
-                                    </button>
+                                    {selectedMovableCount > 0 && (
+                                        <button
+                                            onClick={() => handleContextMenuAction('moveSelected')}
+                                            className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 flex items-center gap-2"
+                                        >
+                                            <Image src="/icons/move-selected.svg" width={16} height={16} className="dark:invert" alt="" />
+                                            {t('moveSelected') || 'Move selected'}
+                                        </button>
+                                    )}
+                                    {selectedItemCount > 0 && (
+                                        <button
+                                            onClick={() => handleContextMenuAction('deleteSelected')}
+                                            className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 flex items-center gap-2"
+                                        >
+                                            <Image src="/icons/trash.svg" width={16} height={16} className="dark:invert" alt="" />
+                                            {t('deleteSelected') || 'Delete selected'}
+                                        </button>
+                                    )}
                                     <div className="mx-2 my-1 border-t border-gray-100 dark:border-gray-700" />
                                 </>
+                            )}
+
+                            {contextMenu.item.type === 'folder' && isMovableItem(contextMenu.item) && (
+                                <button
+                                    onClick={() => handleContextMenuAction('moveFolder')}
+                                    className="w-full text-left px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-600 flex items-center gap-2"
+                                >
+                                    <Image src="/icons/move-selected.svg" width={16} height={16} className="dark:invert" alt="" />
+                                    {t('moveFolder') || 'Move folder'}
+                                </button>
                             )}
 
                             {contextMenu.item.type !== 'folder' && (
@@ -2717,7 +2841,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                         <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-3 flex-1 overflow-y-auto min-h-[220px]">
                             <button
                                 onClick={() => setTargetMoveFolderId(moveCurrentFolderId)}
-                                className={`w-full text-left px-3 py-2 rounded-md mb-2 border ${targetMoveFolderId === moveCurrentFolderId ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-700'}`}
+                                className={`w-full text-left px-3 py-2 rounded-md mb-2 border ${String(targetMoveFolderId ?? '') === String(moveCurrentFolderId ?? '') ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-700'}`}
                             >
                                 <div className="text-sm font-medium text-gray-800 dark:text-gray-100">
                                     {t('selectCurrentFolder') || 'Select this folder'}
@@ -2732,24 +2856,42 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 <div className="text-sm text-gray-500 dark:text-gray-400 py-6 text-center">{t('noSubfolders') || 'No subfolders here'}</div>
                             ) : (
                                 <div className="space-y-1">
-                                    {moveFolderItems.map((folder) => (
-                                        <div key={folder.id} className="flex items-center gap-2">
-                                            <button
-                                                onClick={() => setTargetMoveFolderId(folder.id)}
-                                                onDoubleClick={() => handleMoveModalNavigate(folder)}
-                                                className={`flex-1 text-left px-3 py-2 rounded-md border ${targetMoveFolderId === folder.id ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-700'}`}
-                                            >
-                                                <div className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{folder.name}</div>
-                                            </button>
-                                            <button
-                                                onClick={() => handleMoveModalNavigate(folder)}
-                                                className="px-2 py-2 rounded-md text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
-                                                title={t('openFolder') || 'Open folder'}
-                                            >
-                                                <Image src="/icons/chevron-right.svg" width={16} height={16} className="dark:invert" alt="" />
-                                            </button>
-                                        </div>
-                                    ))}
+                                    {moveFolderItems.map((folder) => {
+                                        const folderIdStr = String(folder.id);
+                                        const isSelfOrMoved = moveItemIdsSet.has(folderIdStr);
+                                        const isSelectedTarget = !isSelfOrMoved && String(targetMoveFolderId ?? '') === folderIdStr;
+                                        return (
+                                            <div key={folder.id} className="flex items-center gap-2">
+                                                <button
+                                                    disabled={isSelfOrMoved}
+                                                    onClick={() => {
+                                                        if (!isSelfOrMoved) setTargetMoveFolderId(folderIdStr);
+                                                    }}
+                                                    onDoubleClick={() => {
+                                                        if (!isSelfOrMoved) handleMoveModalNavigate(folder);
+                                                    }}
+                                                    className={`flex-1 flex items-center justify-between gap-2 text-left px-3 py-2 rounded-md border ${isSelfOrMoved ? 'opacity-50 cursor-not-allowed border-transparent bg-gray-50 dark:bg-gray-800/40' : isSelectedTarget ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-transparent hover:bg-gray-100 dark:hover:bg-gray-700'}`}
+                                                >
+                                                    <span className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">{folder.name}</span>
+                                                    {isSelfOrMoved && (
+                                                        <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0">
+                                                            {t('cannotMoveHere') || 'Cannot move into itself'}
+                                                        </span>
+                                                    )}
+                                                </button>
+                                                <button
+                                                    disabled={isSelfOrMoved}
+                                                    onClick={() => {
+                                                        if (!isSelfOrMoved) handleMoveModalNavigate(folder);
+                                                    }}
+                                                    className={`px-2 py-2 rounded-md text-gray-600 dark:text-gray-300 ${isSelfOrMoved ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100 dark:hover:bg-gray-700'}`}
+                                                    title={t('openFolder') || 'Open folder'}
+                                                >
+                                                    <Image src="/icons/chevron-right.svg" width={16} height={16} className="dark:invert" alt="" />
+                                                </button>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             )}
                         </div>
@@ -2768,7 +2910,11 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 }}
                                 isLoading={isBatchMoving}
                                 loadingText={t('moving') || 'Moving...'}
-                                disabled={moveItemIds.length === 0}
+                                disabled={
+                                    moveItemIds.length === 0 ||
+                                    (targetMoveFolderId !== null && moveItemIdsSet.has(String(targetMoveFolderId))) ||
+                                    (targetMoveFolderId !== null && ['images', 'videos', 'files'].includes(String(targetMoveFolderId)))
+                                }
                                 className="px-4 py-2 text-sm bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-60"
                             >
                                 {t('moveHere') || 'Move here'}
@@ -2826,7 +2972,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 </div>
                                 <div className="divide-y divide-gray-100 dark:divide-gray-700/60 max-h-44 overflow-y-auto">
                                     {pendingMoveConfirm.fileIds.slice(0, 8).map((id) => {
-                                        const it = items.find((x) => x.id === id);
+                                        const it = items.find((x) => String(x.id) === String(id));
                                         return it ? (
                                             <div key={id} className="flex items-center gap-2.5 px-3 py-2">
                                                 <div className="flex-shrink-0 opacity-60">
@@ -2868,7 +3014,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 onClick={async () => {
                                     const { fileIds, destination } = pendingMoveConfirm;
                                     setPendingMoveConfirm(null);
-                                    await moveFilesToFolder(fileIds, destination.id);
+                                    await moveFilesToFolder(fileIds, String(destination.id));
                                 }}
                                 isLoading={isBatchMoving}
                                 loadingText={t('moving') || 'Moving…'}
@@ -2910,15 +3056,15 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                             <div className="flex items-center gap-2 mb-5">
                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-semibold bg-red-100 dark:bg-red-900/50 text-red-700 dark:text-red-300">
                                     <Image src="/icons/trash.svg" alt="" width={12} height={12} className="opacity-70 dark:invert" />
-                                    {selectedFileCount} {selectedFileCount === 1 ? (t('itemWord') || 'item') : (t('itemsWord') || 'items')}
+                                    {selectedItemCount} {selectedItemCount === 1 ? (t('itemWord') || 'item') : (t('itemsWord') || 'items')}
                                 </span>
                             </div>
 
                             <p className="text-sm text-gray-600 dark:text-gray-400">
                                 {t('confirmDeleteMultipleItems')
-                                    ?.replace('{count}', String(selectedFileCount))
-                                    ?.replace('{itemWord}', selectedFileCount === 1 ? (t('itemWord') || 'item') : (t('itemsWord') || 'items'))
-                                    || `Are you sure you want to delete ${selectedFileCount} selected ${selectedFileCount === 1 ? 'item' : 'items'}? This cannot be undone.`}
+                                    ?.replace('{count}', String(selectedItemCount))
+                                    ?.replace('{itemWord}', selectedItemCount === 1 ? (t('itemWord') || 'item') : (t('itemsWord') || 'items'))
+                                    || `Are you sure you want to delete ${selectedItemCount} selected ${selectedItemCount === 1 ? 'item' : 'items'}? This cannot be undone.`}
                             </p>
                         </div>
 

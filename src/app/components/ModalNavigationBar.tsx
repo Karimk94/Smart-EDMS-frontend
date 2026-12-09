@@ -14,6 +14,7 @@ interface ModalNavigationBarProps {
   searchTerm?: string;
   searchMatchField?: string;
   searchFieldValue?: string;
+  searchMatchMethod?: 'semantic' | null;
   lang?: 'en' | 'ar';
   t?: Function;
 }
@@ -36,11 +37,27 @@ export const ModalNavigationBar: React.FC<ModalNavigationBarProps> = ({
   searchTerm,
   searchMatchField,
   searchFieldValue,
+  searchMatchMethod,
   lang = 'en',
   t = (key: string) => key,
 }) => {
   const hasGroupNavigation = isGrouped && totalInGroup > 1;
-  const hasSearchContext = Boolean(searchTerm);
+  const isSemanticMatch = searchMatchMethod === 'semantic';
+  const hasSearchContext = Boolean(searchTerm || isSemanticMatch);
+  const searchMatchFieldKeys: Record<string, string> = {
+    'Document name': 'documentNameField',
+    DOCNAME: 'documentNameField',
+    Abstract: 'abstract',
+    ABSTRACT: 'abstract',
+    'Document date': 'documentDateField',
+    RTADOCDATE: 'documentDateField',
+    CREATION_DATE: 'documentDateField',
+    Tags: 'tags',
+    'Event folder': 'eventFolderField',
+  };
+  const searchMatchFieldLabel = searchMatchField
+    ? t(searchMatchFieldKeys[searchMatchField] || searchMatchField)
+    : undefined;
 
   if (!hasGroupNavigation && !hasSearchContext) {
     return null;
@@ -62,14 +79,16 @@ export const ModalNavigationBar: React.FC<ModalNavigationBarProps> = ({
         )}
 
         {/* Show search context if available */}
-        {searchTerm && (
+        {(searchTerm || isSemanticMatch) && (
           <div className={`text-xs text-gray-700 dark:text-gray-300 ${hasGroupNavigation ? 'ml-auto' : ''}`}>
             <div className="inline-flex max-w-full flex-col gap-1 bg-yellow-200 dark:bg-yellow-700 px-2 py-1 rounded">
               <span>
-                Found: <strong>{searchTerm}</strong>
-                {searchMatchField && <span> in {searchMatchField}</span>}
+                {isSemanticMatch
+                  ? <>{t('semanticSearchMatch') || 'Found by semantic search'}{searchTerm && <>: <strong>{searchTerm}</strong></>}</>
+                  : <>{t('searchMatchFound') || 'Found'}: <strong>{searchTerm}</strong>
+                      {searchMatchFieldLabel && <span> {t('searchMatchIn') || 'in'} {searchMatchFieldLabel}</span>}</>}
               </span>
-              {searchFieldValue && (
+              {!isSemanticMatch && searchFieldValue && (
                 <span className="max-w-[60vw] truncate text-gray-700 dark:text-yellow-50" title={searchFieldValue}>
                   {searchFieldValue}
                 </span>

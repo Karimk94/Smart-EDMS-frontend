@@ -96,8 +96,8 @@ const ShareModal: React.FC<ShareModalProps> = ({
     try {
       const data = await generateShareLink({
         itemType,
-        documentId,
-        folderId,
+        documentId: documentId !== undefined ? String(documentId) : undefined,
+        folderId: folderId !== undefined ? String(folderId) : undefined,
         documentName,
         expiryDate,
         shareMode,

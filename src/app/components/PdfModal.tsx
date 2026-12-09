@@ -65,6 +65,7 @@ export const PdfModal: React.FC<PdfModalProps> = ({
   searchTerm,
   searchMatchField,
   searchFieldValue,
+  searchMatchMethod,
 }) => {
   const focusTrapRef = useFocusTrap(onClose);
   const [isDetailsVisible, setIsDetailsVisible] = useState(true);
@@ -284,6 +285,7 @@ export const PdfModal: React.FC<PdfModalProps> = ({
           searchTerm={searchTerm}
           searchMatchField={searchMatchField}
           searchFieldValue={searchFieldValue}
+          searchMatchMethod={searchMatchMethod}
           t={t}
         />
 

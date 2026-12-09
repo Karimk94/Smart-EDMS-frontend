@@ -131,7 +131,7 @@ export default function DepartmentsPage() {
         },
     });
 
-    // Add department mutation (department code is auto-generated and identical to department id)
+    // Add department mutation (Department ID / Code is identical to EMS ID, not auto-generated)
     const addMutation = useMutation({
         mutationFn: async () => {
             const agencyIdToUse = modalAgencyId || selectedAgencyId;
@@ -162,15 +162,19 @@ export default function DepartmentsPage() {
             if (data?.success === false) {
                 throw new Error(data?.error || data?.message || 'Failed to add department');
             }
-            return data;
+            return { ...data, _agencyId: agencyIdToUse };
         },
         onSuccess: (data) => {
-            showToast(t('departmentAddedSuccess'), 'success');
+            showToast(data?.message || t('departmentAddedSuccess'), 'success');
+            if (selectedAgencyId === null && data?._agencyId) {
+                setSelectedAgencyId(data._agencyId);
+            }
             setAddName('');
             setAddTranslation('');
             setAddShort('');
             setShowAddModal(false);
             queryClient.invalidateQueries({ queryKey: ['departments'] });
+            queryClient.invalidateQueries({ queryKey: ['departments-by-agency'] });
         },
         onError: (error: any) => {
             showToast(error.message, 'error');
@@ -347,7 +351,7 @@ export default function DepartmentsPage() {
                                 {t('addNewDepartment')}
                             </h2>
                             <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-                                Department Code is auto-generated and identical to Department ID. A security group <code className="text-xs bg-gray-100 dark:bg-gray-700 px-1 py-0.5 rounded">EMS_DPT_&#123;EMS_ID&#125;</code> and default child section <code className="text-xs bg-gray-100 dark:bg-gray-700 px-1 py-0.5 rounded">N/A</code> will also be created automatically.
+                                {t('addDepartmentDesc')}
                             </p>
 
                             <form onSubmit={handleAddSubmit} className="space-y-4">
@@ -425,7 +429,8 @@ export default function DepartmentsPage() {
                                         placeholder="e.g., HR01"
                                     />
                                     <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                        Security group will be created as: <strong className="font-mono text-blue-600 dark:text-blue-400">EMS_DPT_{addShort || '???'}</strong>
+                                        {t('deptId')} / Code: <strong className="font-mono text-gray-800 dark:text-gray-200">{addShort || '???'}</strong>{' '}
+                                        • {t('emsSecGroupHint')} <strong className="font-mono text-blue-600 dark:text-blue-400">EMS_DPT_{addShort || '???'}</strong>
                                     </p>
                                 </div>
 
@@ -489,6 +494,7 @@ export default function DepartmentsPage() {
                                     <thead className="bg-gray-100 dark:bg-gray-700/60 border-b border-gray-200 dark:border-gray-700">
                                         <tr>
                                             <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider">{t('deptId')} / Code</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider">{t('systemId')}</th>
                                             <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider">{t('departmentEnglishName')}</th>
                                             <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider">{t('departmentArabicName')}</th>
                                             <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wider">EMS ID</th>
@@ -500,7 +506,7 @@ export default function DepartmentsPage() {
                                     </thead>
                                     <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                                         {departmentsData?.departments.map((dept) => {
-                                            const displayId = dept.DEPTID || dept.SYSTEM_ID;
+                                            const displayCode = dept.DEPTID || '-';
                                             return (
                                                 <tr
                                                     key={dept.SYSTEM_ID || dept.DEPTID}
@@ -508,13 +514,32 @@ export default function DepartmentsPage() {
                                                     className="hover:bg-gray-50 dark:hover:bg-gray-700/50 cursor-pointer transition"
                                                 >
                                                     {/* Department ID / Code */}
-                                                    <td className="px-4 py-3 text-sm font-mono text-gray-900 dark:text-white whitespace-nowrap">
+                                                    <td className="px-4 py-3 text-sm font-mono font-medium text-gray-900 dark:text-white whitespace-nowrap">
                                                         <span className="inline-flex items-center gap-1.5">
-                                                            {displayId}
+                                                            {displayCode}
+                                                            {dept.DEPTID && (
+                                                                <button
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        handleCopyId(dept.DEPTID);
+                                                                    }}
+                                                                    className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition"
+                                                                    title={t('copyLink')}
+                                                                >
+                                                                    📋
+                                                                </button>
+                                                            )}
+                                                        </span>
+                                                    </td>
+
+                                                    {/* System ID */}
+                                                    <td className="px-4 py-3 text-sm whitespace-nowrap">
+                                                        <span className="inline-flex items-center gap-1.5 font-mono bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300 px-2 py-0.5 rounded text-xs">
+                                                            {dept.SYSTEM_ID}
                                                             <button
                                                                 onClick={(e) => {
                                                                     e.stopPropagation();
-                                                                    handleCopyId(displayId);
+                                                                    handleCopyId(dept.SYSTEM_ID);
                                                                 }}
                                                                 className="text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 transition"
                                                                 title={t('copyLink')}
@@ -629,14 +654,18 @@ export default function DepartmentsPage() {
                             <div className="grid grid-cols-2 gap-3 p-3 bg-gray-50 dark:bg-gray-700/50 rounded-lg text-xs">
                                 <div>
                                     <span className="text-gray-500 dark:text-gray-400">Department ID / Code:</span>
-                                    <p className="font-mono font-semibold text-gray-900 dark:text-white">{editDepartment.DEPTID || editDepartment.SYSTEM_ID}</p>
+                                    <p className="font-mono font-semibold text-gray-900 dark:text-white">{editDepartment.DEPTID || '-'}</p>
                                 </div>
                                 <div>
                                     <span className="text-gray-500 dark:text-gray-400">EMS ID (SHORT):</span>
-                                    <p className="font-mono font-semibold text-gray-900 dark:text-white">{editDepartment.SHORT}</p>
+                                    <p className="font-mono font-semibold text-gray-900 dark:text-white">{editDepartment.SHORT || '-'}</p>
                                 </div>
-                                <div className="col-span-2">
-                                    <span className="text-gray-500 dark:text-gray-400">Agency:</span>
+                                <div>
+                                    <span className="text-gray-500 dark:text-gray-400">{t('systemId')}:</span>
+                                    <p className="font-mono font-semibold text-gray-900 dark:text-white">{editDepartment.SYSTEM_ID}</p>
+                                </div>
+                                <div>
+                                    <span className="text-gray-500 dark:text-gray-400">{t('agency')}:</span>
                                     <p className="font-semibold text-gray-900 dark:text-white truncate">
                                         {editDepartment.AGENCY_NAME || editDepartment.AGENCYID}
                                     </p>

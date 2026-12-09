@@ -126,7 +126,7 @@ export default function EmsSectionsPage() {
     });
 
     // Fetch departments for modal selected agency
-    const activeModalAgencyId = modalAgencyId || selectedAgencyId;
+    const activeModalAgencyId = modalAgencyId;
     const { data: modalDepartments = [], isLoading: isLoadingModalDepartments } = useQuery({
         queryKey: ['departments-by-agency-modal', activeModalAgencyId],
         queryFn: async (): Promise<Department[]> => {
@@ -173,12 +173,17 @@ export default function EmsSectionsPage() {
 
     // Add EMS section mutation
     const addMutation = useMutation({
-        mutationFn: async (payload: { name: string; translation: string; ems_code: string; dept_system_id: number }) => {
+        mutationFn: async (payload: { name: string; translation: string; ems_code: string; dept_system_id: number; agency_system_id?: number | null }) => {
             const response = await fetch('/api/ems_sections/add', {
                 method: 'POST',
                 credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: JSON.stringify({
+                    name: payload.name,
+                    translation: payload.translation,
+                    ems_code: payload.ems_code,
+                    dept_system_id: payload.dept_system_id,
+                }),
             });
             let data;
             try {
@@ -192,10 +197,16 @@ export default function EmsSectionsPage() {
             if (data?.success === false) {
                 throw new Error(data?.error || data?.message || 'Failed to add EMS section');
             }
-            return data;
+            return { ...data, _deptId: payload.dept_system_id, _agencyId: payload.agency_system_id };
         },
         onSuccess: (data) => {
             showToast(data?.message || t('emsSectionAddedSuccess'), 'success');
+            if (!selectedDeptId && data?._deptId) {
+                if (!selectedAgencyId && data?._agencyId) {
+                    setSelectedAgencyId(data._agencyId);
+                }
+                setSelectedDeptId(data._deptId);
+            }
             setAddCode('');
             setAddName('');
             setAddTranslation('');
@@ -277,6 +288,7 @@ export default function EmsSectionsPage() {
             translation: addTranslation.trim(),
             ems_code: addCode.trim().toUpperCase(),
             dept_system_id: targetDeptId,
+            agency_system_id: modalAgencyId || selectedAgencyId,
         });
     };
 
@@ -400,7 +412,7 @@ export default function EmsSectionsPage() {
                                 <option value="">{t('selectADepartment')}</option>
                                 {departments.map((dept) => (
                                     <option key={dept.SYSTEM_ID} value={dept.SYSTEM_ID}>
-                                        [{dept.DEPTID || dept.SYSTEM_ID}] {dept.NAME} {dept.SHORT ? `(${dept.SHORT})` : ''}
+                                        [{dept.DEPTID || dept.SYSTEM_ID}] {dept.NAME}{dept.SHORT && dept.SHORT !== dept.DEPTID ? ` (${dept.SHORT})` : ''}
                                     </option>
                                 ))}
                             </select>
@@ -478,7 +490,7 @@ export default function EmsSectionsPage() {
                                         <option value="">{t('selectADepartment')}</option>
                                         {modalDepartments.map((dept) => (
                                             <option key={dept.SYSTEM_ID} value={dept.SYSTEM_ID}>
-                                                [{dept.DEPTID || dept.SYSTEM_ID}] {dept.NAME} {dept.SHORT ? `(${dept.SHORT})` : ''}
+                                                [{dept.DEPTID || dept.SYSTEM_ID}] {dept.NAME}{dept.SHORT && dept.SHORT !== dept.DEPTID ? ` (${dept.SHORT})` : ''}
                                             </option>
                                         ))}
                                     </select>

@@ -20,6 +20,7 @@ export class Document {
     searchMatchField?: string; // Field where the search term was found
     searchMatchValue?: string; // The value that was searched for
     searchFieldValue?: string; // The actual value from the matched field
+    searchMatchMethod?: 'semantic' | null;
     // Event/Folder context - populated when document found via event search
     event_name?: string; // The event/folder name this document was found in
     typist?: string;
@@ -49,6 +50,7 @@ export class Document {
             search_match_field?: string;
             search_match_value?: string;
             search_field_value?: string;
+            search_match_method?: 'semantic' | null;
             typist?: string;
             display_value?: string;
             extension?: string;
@@ -57,6 +59,7 @@ export class Document {
         this.searchMatchField = data.searchMatchField || rawData.search_match_field;
         this.searchMatchValue = data.searchMatchValue || rawData.search_match_value;
         this.searchFieldValue = data.searchFieldValue || rawData.search_field_value;
+        this.searchMatchMethod = data.searchMatchMethod || rawData.search_match_method;
         this.typist = data.typist || rawData.typist;
         this.display_value = data.display_value || rawData.display_value;
         this.extension = data.extension || rawData.extension;

@@ -188,7 +188,19 @@ function LoginContent() {
           <div className="flex justify-center mb-2">
             <Image src="/logo.png" alt="Company Logo" width={140} height={56} className="h-14 w-auto object-contain" priority />
           </div>
-          <h1 className="text-2xl font-bold text-center">{t('loginTitle')}</h1>
+          <h1 className="text-2xl font-bold text-center">
+            {lang === 'en' ? (
+              <>
+                <span className="bg-gradient-to-r from-red-700 to-red-600 dark:from-red-400 dark:to-red-300 bg-clip-text text-transparent">Smart</span>{' '}
+                <span className="bg-gradient-to-r from-red-600 via-rose-600 to-rose-700 dark:from-red-400 dark:via-rose-400 dark:to-rose-300 bg-clip-text text-transparent">EDMS</span>{' '}
+                {t('login')}
+              </>
+            ) : (
+              <span className="bg-gradient-to-r from-red-700 via-red-600 to-rose-700 dark:from-red-400 dark:via-rose-400 dark:to-rose-300 bg-clip-text text-transparent">
+                {t('loginTitle')}
+              </span>
+            )}
+          </h1>
 
           {/* SSO / IAM Login */}
           <div className="space-y-3 pt-2">

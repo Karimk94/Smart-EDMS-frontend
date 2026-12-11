@@ -104,7 +104,14 @@ export const ImageModal: React.FC<ImageModalProps> = ({
   searchFieldValue,
   searchMatchMethod,
 }) => {
-  const focusTrapRef = useFocusTrap(onClose);
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const focusTrapRef = useFocusTrap(onClose, () => {
+    if (isFullScreen) {
+      setIsFullScreen(false);
+    } else {
+      onClose();
+    }
+  });
   const [view, setView] = useState<'image' | 'analysis'>('image');
   const [isLoading, setIsLoading] = useState(true);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
@@ -324,7 +331,6 @@ export const ImageModal: React.FC<ImageModalProps> = ({
   const queryClient = useQueryClient();
   const [tagsRefreshKey, setTagsRefreshKey] = useState(0);
   const [isFavorite, setIsFavorite] = useState(doc.is_favorite);
-  const [isFullScreen, setIsFullScreen] = useState(false);
 
   useEffect(() => {
     resetImageZoom();
@@ -414,7 +420,7 @@ export const ImageModal: React.FC<ImageModalProps> = ({
     enabled: !!doc.doc_id
   });
 
-  const getFallbackThumbnailUrl = () => {
+  const getFallbackThumbnailUrl = useCallback(() => {
     if (doc.thumbnail_url && doc.thumbnail_url.trim()) {
       if (doc.thumbnail_url.startsWith('http')) return doc.thumbnail_url;
       const clean = doc.thumbnail_url.replace(/^\//, '');
@@ -422,7 +428,7 @@ export const ImageModal: React.FC<ImageModalProps> = ({
     }
     const cleanCache = `cache/${doc.doc_id}.jpg`;
     return apiURL ? `${apiURL.replace(/\/+$/, '')}/${cleanCache}` : `/${cleanCache}`;
-  };
+  }, [apiURL, doc.doc_id, doc.thumbnail_url]);
 
   useEffect(() => {
     setIsLoading(isFetchingImage);
@@ -508,7 +514,7 @@ export const ImageModal: React.FC<ImageModalProps> = ({
         }
       };
     }
-  }, [isFetchingImage, imageError, imageBlob, doc.docname, doc.doc_id, doc.thumbnail_url, apiURL]);
+  }, [isFetchingImage, imageError, imageBlob, doc.docname, doc.doc_id, getFallbackThumbnailUrl]);
 
   useEffect(() => {
     setIsFavorite(doc.is_favorite);
@@ -579,15 +585,6 @@ export const ImageModal: React.FC<ImageModalProps> = ({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isFullScreen) {
-          setIsFullScreen(false);
-        } else {
-          onClose();
-        }
-        return;
-      }
-
       if (view !== 'image') return;
 
       const target = e.target as HTMLElement | null;
@@ -606,7 +603,7 @@ export const ImageModal: React.FC<ImageModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, isFullScreen, resetImageZoom, view, zoomImageAt]);
+  }, [resetImageZoom, view, zoomImageAt]);
 
   const { analyzeImage } = useAnalysis();
 

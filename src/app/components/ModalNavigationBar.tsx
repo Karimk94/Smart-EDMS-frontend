@@ -36,7 +36,6 @@ export const ModalNavigationBar: React.FC<ModalNavigationBarProps> = ({
   canNavigatePrevious = false,
   searchTerm,
   searchMatchField,
-  searchFieldValue,
   searchMatchMethod,
   lang = 'en',
   t = (key: string) => key,
@@ -47,13 +46,17 @@ export const ModalNavigationBar: React.FC<ModalNavigationBarProps> = ({
   const searchMatchFieldKeys: Record<string, string> = {
     'Document name': 'documentNameField',
     DOCNAME: 'documentNameField',
-    Abstract: 'abstract',
-    ABSTRACT: 'abstract',
+    Abstract: 'aiDescription',
+    ABSTRACT: 'aiDescription',
+    abstract: 'aiDescription',
+    'AI Description': 'aiDescription',
     'Document date': 'documentDateField',
     RTADOCDATE: 'documentDateField',
     CREATION_DATE: 'documentDateField',
     Tags: 'tags',
     'Event folder': 'eventFolderField',
+    Person: 'personField',
+    PERSON: 'personField',
   };
   const searchMatchFieldLabel = searchMatchField
     ? t(searchMatchFieldKeys[searchMatchField] || searchMatchField)
@@ -88,11 +91,6 @@ export const ModalNavigationBar: React.FC<ModalNavigationBarProps> = ({
                   : <>{t('searchMatchFound') || 'Found'}: <strong>{searchTerm}</strong>
                       {searchMatchFieldLabel && <span> {t('searchMatchIn') || 'in'} {searchMatchFieldLabel}</span>}</>}
               </span>
-              {!isSemanticMatch && searchFieldValue && (
-                <span className="max-w-[60vw] truncate text-gray-700 dark:text-yellow-50" title={searchFieldValue}>
-                  {searchFieldValue}
-                </span>
-              )}
             </div>
           </div>
         )}

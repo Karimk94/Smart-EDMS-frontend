@@ -105,6 +105,7 @@ export function MainDashboard({ initialSection = 'recent', initialFolderId = nul
     const API_PROXY_URL = '/api';
 
     const documentModals = useDocumentModals();
+    const { selectedDoc: selectedModalDoc, setSelectedDoc: setSelectedModalDoc } = documentModals;
 
     const { processingDocs, addProcessingDocs, removeProcessingDocs, isProcessing } =
         useProcessingStatus({ user, activeSection, activeFolder, apiURL: API_PROXY_URL });
@@ -146,13 +147,13 @@ export function MainDashboard({ initialSection = 'recent', initialFolderId = nul
 
     // Keep currently open modal doc synchronized when documents list updates
     useEffect(() => {
-        if (documentModals.selectedDoc && documentsData?.documents) {
-            const freshDoc = documentsData.documents.find(d => d.doc_id === documentModals.selectedDoc?.doc_id);
+        if (selectedModalDoc && documentsData?.documents) {
+            const freshDoc = documentsData.documents.find(d => d.doc_id === selectedModalDoc.doc_id);
             if (freshDoc) {
-                documentModals.setSelectedDoc(freshDoc);
+                setSelectedModalDoc(freshDoc);
             }
         }
-    }, [documentsData?.documents]);
+    }, [documentsData?.documents, selectedModalDoc, setSelectedModalDoc]);
     const totalPages = documentsData?.total_pages || 1;
     // Use isFetching to show skeleton during search/page change (isLoading is false when keepPreviousData is used)
     const isLoading = isDocumentsLoading;

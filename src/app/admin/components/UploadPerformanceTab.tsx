@@ -218,7 +218,7 @@ export default function UploadPerformanceTab() {
 
     const rows: PerformanceRow[] = performanceData?.rows || [];
     const pagination = performanceData?.pagination || { page: 1, limit: 20, total_rows: 0, total_pages: 1, has_more: false };
-    const chartData = performanceData?.chart_data || [];
+    const chartData = useMemo(() => performanceData?.chart_data || [], [performanceData?.chart_data]);
 
     // Sorting toggler
     const handleSort = (column: string) => {

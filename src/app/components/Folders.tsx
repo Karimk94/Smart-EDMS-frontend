@@ -1972,7 +1972,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                         </button>
                         )}
 
-                        {isEditor && onDualUploadClick && (
+                        {/* {isEditor && onDualUploadClick && (
                             <button
                                 onClick={() => onDualUploadClick(currentFolderId, getCurrentFolderName())}
                                 className="flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-white rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition shadow-sm text-sm font-medium"
@@ -1981,7 +1981,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                                 <Image src="/upload.svg" alt="" width={20} height={20} className="invert dark:invert-0" />
                                 {t('dualUpload') || 'Upload with Originals'}
                             </button>
-                        )}
+                        )} */}
 
                         {isEditor && (
                             <button onClick={() => setShowCreateModal(true)} className="flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition shadow-md text-sm font-medium">

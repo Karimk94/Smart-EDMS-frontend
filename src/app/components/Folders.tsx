@@ -118,7 +118,7 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     // Use the global folderSearchTerm directly (MainDashboard handles debouncing)
     const searchTerm = folderSearchTerm || '';
 
-    const { data, isLoading: isInitialLoading, isFetching } = useFolderContents({
+    const { data, isLoading: isInitialLoading, isFetching, isError, refetch } = useFolderContents({
         parentId: currentFolderId,
         searchTerm: searchTerm,
         apiURL
@@ -151,24 +151,15 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
             return a.name.localeCompare(b.name);
         });
     const [isOperationLoading, setIsOperationLoading] = useState(false);
-    const [isRefreshing, setIsRefreshing] = useState(false);
-    const [isNavigating, setIsNavigating] = useState(false);
-    const isLoading = isInitialLoading || isOperationLoading;
+    const [isExternalRefreshing, setIsExternalRefreshing] = useState(false);
+    const isLoading = isInitialLoading || isOperationLoading || isExternalRefreshing;
 
     // True while search query is in flight.
     const isSearchFetching = !!searchTerm && isFetching;
 
-    // Auto-clear operation loading, refreshing & navigation when fetch settles
-    const prevIsFetchingRef = useRef(false);
     useEffect(() => {
-        if (prevIsFetchingRef.current && !isFetching) {
-            setIsOperationLoading(false);
-            setIsRefreshing(false);
-            setIsNavigating(false);
-        }
-        prevIsFetchingRef.current = isFetching;
         onFolderSearchFetchingChange?.(isSearchFetching);
-    }, [isFetching, isSearchFetching, onFolderSearchFetchingChange]);
+    }, [isSearchFetching, onFolderSearchFetchingChange]);
 
     const [showCreateModal, setShowCreateModal] = useState(false);
 
@@ -368,10 +359,14 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     const prevTriggerRef = useRef(externalRefreshTrigger);
     useEffect(() => {
         if (externalRefreshTrigger !== undefined && prevTriggerRef.current !== externalRefreshTrigger && prevTriggerRef.current !== undefined) {
-            setIsOperationLoading(true);
+            setIsExternalRefreshing(true);
+            void queryClient.refetchQueries(
+                { queryKey: ['folders', currentFolderId, searchTerm], type: 'active' },
+                { cancelRefetch: false }
+            ).finally(() => setIsExternalRefreshing(false));
         }
         prevTriggerRef.current = externalRefreshTrigger;
-    }, [externalRefreshTrigger]);
+    }, [externalRefreshTrigger, queryClient, currentFolderId, searchTerm]);
 
     // Handle browser back/forward navigation
     useEffect(() => {
@@ -567,7 +562,6 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
         if (folder.is_standard) {
             // For standard folders (images, videos, files), use internal state update
-            setIsNavigating(true);
             setCurrentFolderId(folder.id);
             setBreadcrumbs([{ id: null, name: t('home') || 'Home' }, { id: folder.id, name: t(folder.id) || folder.name }]);
             updateUrlShallow(folder.id, [{ id: null, name: t('home') || 'Home' }, { id: folder.id, name: t(folder.id) || folder.name }]);
@@ -604,7 +598,6 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         }
 
         // Internal state navigation for dynamic folders (no full page reload)
-        setIsNavigating(true);
         const newBreadcrumbs = [...breadcrumbs, { id: folder.id, name: folder.name }];
         setCurrentFolderId(folder.id);
         setBreadcrumbs(newBreadcrumbs);
@@ -615,7 +608,6 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
         const target = breadcrumbs[index];
         // Don't navigate if already on this crumb
         if (index === breadcrumbs.length - 1) return;
-        setIsNavigating(true);
         if (target.id === null) {
             // Navigate back to root folders
             setCurrentFolderId(null);
@@ -633,11 +625,12 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     const refreshCurrentView = useCallback((showOverlay = false) => {
         if (showOverlay) {
             setIsOperationLoading(true);
-        } else {
-            setIsRefreshing(true);
         }
         // Force refetch from server, bypassing stale time cache
-        queryClient.refetchQueries({ queryKey: ['folders', currentFolderId, searchTerm] });
+        void queryClient.refetchQueries({ queryKey: ['folders', currentFolderId, searchTerm] })
+            .finally(() => {
+                if (showOverlay) setIsOperationLoading(false);
+            });
         queryClient.invalidateQueries({ queryKey: ['folder-content-count', currentFolderId] });
         queryClient.invalidateQueries({ queryKey: ['documents'] });
     }, [queryClient, currentFolderId, searchTerm]);
@@ -1904,14 +1897,14 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
                         <button
                             onClick={() => refreshCurrentView()}
-                            disabled={isRefreshing || isFetching}
-                            className={`p-2 transition ${isRefreshing || isFetching
+                            disabled={isFetching}
+                            className={`p-2 transition ${isFetching
                                 ? 'text-blue-500 dark:text-blue-400 cursor-not-allowed opacity-70'
                                 : 'text-gray-500 hover:text-blue-600 dark:text-gray-400 dark:hover:text-blue-400'
                                 }`}
                             title={t('refresh')}
                         >
-                            <Image src="/icons/refresh.svg" alt="" width={20} height={20} className={`${isRefreshing || isFetching ? 'animate-spin' : ''} dark:invert`} />
+                            <Image src="/icons/refresh.svg" alt="" width={20} height={20} className={`${isFetching ? 'animate-spin' : ''} dark:invert`} />
                         </button>
 
                         <div className="flex shrink-0 items-center gap-2">
@@ -2080,9 +2073,12 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                     <div className="py-8">
                         <Spinner size="lg" center label={t('loading') || 'Loading...'} />
                     </div>
-                ) : isNavigating ? (
-                    <div className="py-8">
-                        <Spinner size="lg" center label={t('loading') || 'Loading...'} />
+                ) : isError && !data ? (
+                    <div className="py-8 text-center text-gray-500 dark:text-gray-400">
+                        <p>{t('errorLoadingFolders') || 'Failed to load folders'}</p>
+                        <button className="mt-3 text-blue-500 hover:underline" onClick={() => void refetch()}>
+                            {t('retry') || 'Retry'}
+                        </button>
                     </div>
                 ) : isSearchFetching ? (
                     <div className="py-8">

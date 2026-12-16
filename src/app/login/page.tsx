@@ -13,12 +13,13 @@ const SECTION_ROUTES: Record<string, string> = {
   favorites: '/favorites',
   folders: '/folders',
   profilesearch: '/profilesearch',
+  cctv: '/cctv',
 };
 
 // Derive the default landing route from tab_permissions, falling back to /dashboard
 function getDefaultRoute(tabPermissions?: { tab_key: string; can_read: boolean }[]): string {
   if (!tabPermissions || tabPermissions.length === 0) return '/dashboard';
-  const order = ['recent', 'favorites', 'folders', 'profilesearch'];
+  const order = ['recent', 'favorites', 'folders', 'profilesearch', 'cctv'];
   for (const key of order) {
     const perm = tabPermissions.find(p => p.tab_key === key);
     if (perm?.can_read) return SECTION_ROUTES[key];

@@ -78,7 +78,7 @@ function ProfileSearchPageContent() {
     const [isClient, setIsClient] = useState(false);
 
     // Compute hidden sections from allowed sections
-    const allSections: ('recent' | 'favorites' | 'folders' | 'profilesearch')[] = ['recent', 'favorites', 'folders', 'profilesearch'];
+    const allSections: ('recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv')[] = ['recent', 'favorites', 'folders', 'profilesearch', 'cctv'];
     const hiddenSections = allSections.filter(s => !allowedSections.includes(s));
 
     // Determine if profilesearch is writable
@@ -324,6 +324,7 @@ function ProfileSearchPageContent() {
         if (section === 'recent') router.push('/dashboard');
         if (section === 'favorites') router.push('/favorites');
         if (section === 'folders') router.push('/folders');
+        if (section === 'cctv') router.push('/cctv');
     };
 
     const handleDocumentClick = (doc: Document) => {

@@ -62,7 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   lang,
   hiddenSections = [],
 }) => {
-  const getIsActive = (section: 'recent' | 'favorites' | 'folders' | 'profilesearch') => {
+  const getIsActive = (section: 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv') => {
     return section === activeSection;
   };
 
@@ -71,11 +71,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const borderClass = 'border-r';
 
   // Define all nav items
-  const navItems: { section: 'recent' | 'favorites' | 'folders' | 'profilesearch'; icon: string; labelKey: string }[] = [
+  const navItems: { section: 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv'; icon: string; labelKey: string }[] = [
     { section: 'recent', icon: '/clock.svg', labelKey: 'recentlyAdded' },
     { section: 'favorites', icon: '/star.svg', labelKey: 'favorites' },
     { section: 'folders', icon: '/folder.svg', labelKey: 'folders' },
     { section: 'profilesearch', icon: '/search-icon.svg', labelKey: 'profilesearch' },
+    { section: 'cctv', icon: '/cctv.svg', labelKey: 'cctv' },
   ];
 
   // Filter out hidden sections

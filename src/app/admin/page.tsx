@@ -30,12 +30,13 @@ const THEMES = [
     { code: 'dark', name: 'Dark' }
 ];
 
-type AdminTabKey = 'recent' | 'folders' | 'profilesearch' | 'ems_admin';
+type AdminTabKey = 'recent' | 'folders' | 'profilesearch' | 'cctv' | 'ems_admin';
 
 const TAB_PERMISSION_ITEMS: { key: AdminTabKey; label: string }[] = [
     { key: 'recent', label: 'Smart EDMS & Favorites' },
     { key: 'folders', label: 'Folders' },
     { key: 'profilesearch', label: 'Profile Search' },
+    { key: 'cctv', label: 'CCTV' },
     { key: 'ems_admin', label: 'EMS Admin' },
 ];
 
@@ -46,6 +47,7 @@ const createDefaultAddTabPermissions = (): AddTabPermissionsState => ({
     recent: { can_read: true, can_write: false },
     folders: { can_read: true, can_write: false },
     profilesearch: { can_read: true, can_write: false },
+    cctv: { can_read: false, can_write: false },
     ems_admin: { can_read: false, can_write: false },
 });
 
@@ -1259,6 +1261,9 @@ export default function AdminPage() {
                             {/* Tab Permissions Toggles */}
                             <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
                                 <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Tab Permissions</h4>
+                                <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">
+                                    CCTV also requires membership in a PTA CCTV or depot DMS group.
+                                </p>
                                 <div className="space-y-3">
                                     {TAB_PERMISSION_ITEMS.map(({ key, label }) => {
                                         const canRead = addTabPermissions[key].can_read;
@@ -1467,10 +1472,17 @@ export default function AdminPage() {
                             {editTarget.security_level !== 'Admin' && (
                                 <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
                                     <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">Tab Permissions</h4>
+                                    <p className="mb-3 text-xs text-gray-500 dark:text-gray-400">
+                                        CCTV also requires membership in a PTA CCTV or depot DMS group.
+                                    </p>
                                     <div className="space-y-3">
                                         {TAB_PERMISSION_ITEMS.map(({ key, label }) => {
                                             const perm = editUserTabPerms.find(p => p.tab_key === key);
-                                            const canRead = perm?.can_read ?? (key === 'ems_admin' ? false : true);
+                                            const canRead = perm?.can_read ?? (
+                                                key === 'ems_admin' || key === 'cctv'
+                                                    ? false
+                                                    : true
+                                            );
                                             const canWrite = perm?.can_write ?? false;
 
                                             return (

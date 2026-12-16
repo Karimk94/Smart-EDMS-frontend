@@ -89,7 +89,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Center: Search Bar */}
         <div className="flex-1 flex justify-center px-4 items-center">
-          {activeSection !== 'profilesearch' && (
+          {activeSection !== 'profilesearch' && activeSection !== 'cctv' && (
             <div className="w-full max-w-md">
               <SearchBar onSearch={onSearch} t={t} lang={lang} isLoading={isLoading} />
             </div>
@@ -109,7 +109,7 @@ export const Header: React.FC<HeaderProps> = ({
               <span>{t('processing')}</span>
             </div>
           )}
-          {isEditor && activeSection !== 'folders' && activeSection !== 'profilesearch' && (
+          {isEditor && activeSection !== 'folders' && activeSection !== 'profilesearch' && activeSection !== 'cctv' && (
             <button
               onClick={onOpenUploadModal}
               className="px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-md hover:bg-red-700 transition flex items-center gap-2"

@@ -24,6 +24,7 @@
   - [EMS Admin](#ems-admin)
   - [EDMS People Management](#edms-people-management)
   - [Profile Search](#profile-search)
+  - [CCTV Incident Evidence](#cctv-incident-evidence)
   - [User Preferences](#user-preferences)
   - [Security & Permissions](#security--permissions)
 - [Pages & Routing](#pages--routing)
@@ -85,6 +86,7 @@
 | **State Management** | TanStack React Query v5 (server state), React Context (client state) |
 | **Forms & Selects** | react-select, react-select-async-paginate, react-datepicker |
 | **Document Rendering** | docx-preview (Word), xlsx (Excel) |
+| **CCTV Evidence** | Incident search, S322 evidence, generated thumbnails, video viewing |
 | **File Handling** | JSZip, ExifReader |
 | **Spreadsheet Export** | xlsx (used for EDMS People export) |
 | **Build Tooling** | PostCSS, Autoprefixer, env-cmd, archiver |
@@ -471,6 +473,19 @@ Located at `/profilesearch`. An advanced document search system that queries the
 - **Paginated Results**: Navigate through large result sets
 - **Search Term Highlighting**: Matched terms are highlighted in results using `useSearchContext`, with support for HTML-aware highlighting that preserves markup
 
+### CCTV Incident Evidence
+
+Located at `/cctv`, the CCTV page recreates the PTA incident-evidence workflow inside the Smart EDMS shell. CCTV visibility is controlled by the per-user **CCTV** Smart EDMS tab permission and the authenticated user's DMS membership. `PTA_CCTV_ALL_VIDEO` provides global viewing, `PTA_DEPOT_*` groups provide depot-scoped viewing, and `PTA_CCTV_ADMIN` or `DOCS_SUPERVISORS` provide administration. Smart EDMS admins can enable or disable this permission from the user editor.
+
+When a user with CCTV group membership signs in and no CCTV permission row exists yet, Smart EDMS creates the `cctv` permission once. This includes users auto-provisioned on first login. An explicit administrator-disabled row is preserved and is not re-enabled automatically.
+
+- Searches `LKP_PTA_CCTV_INC` by incident number, bus, depot, driver, route, location, cause, status, and date range
+- Displays incident cards with evidence counts and generated video thumbnails
+- Opens each incident's videos, pictures, and documents in separate evidence views
+- Supports incident create/update, multi-file evidence upload, ZIP download, and Excel export for CCTV administrators
+- Maps evidence to EDMS profile `S322` and validates every evidence request against the incident and DMS trustees
+- Uses the existing Smart EDMS media streaming, thumbnail cache, bilingual UI, and dark mode
+
 ### User Preferences
 
 - **Language Toggle**: Switch between English (LTR) and Arabic (RTL) — persisted to database
@@ -498,6 +513,7 @@ Located at `/profilesearch`. An advanced document search system that queries the
 | `/folder/[id]` | Folder View | Yes | Browse a specific folder's contents |
 | `/favorites` | Favorites | Yes | User's favorited documents |
 | `/profilesearch` | Profile Search | Yes | Multi-criteria advanced search |
+| `/cctv` | CCTV | Yes (CCTV DMS group) | Incident search and evidence portal |
 | `/admin` | Admin Panel | Yes (Allowlist) | User management, EDMS people provisioning, profiles browser, & queue dashboard |
 | `/ems-admin` | EMS Admin | Yes (EMS Group) | Organizational hierarchy management |
 | `/ems-admin/companies` | Companies | Yes (EMS Group) | Company/section management |
@@ -539,6 +555,7 @@ Notable patterns:
 - `useProcessingStatus` — Auto-polling hook that checks every 5s if documents are still being AI-processed, then refreshes the document list on completion
 - `useSharedAuth` — Manages the full OTP flow: request access → verify code → load document
 - `useProfileSearch` — Dynamic search with scope/type/criteria management
+- `useCctvCameras` — Authorized camera catalog loading and 30-second background refresh
 - `useAdmin` — Comprehensive admin hook providing: user CRUD, tab permissions, processing queue control, EDMS people management (create/update/export), DMS profiles browsing, and document history queries
 
 ---

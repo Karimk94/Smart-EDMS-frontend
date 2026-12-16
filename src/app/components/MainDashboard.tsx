@@ -33,7 +33,7 @@ const FolderUploadModal = React.lazy(() => import('./FolderUploadModal').then(m 
 const DualUploadModal = React.lazy(() => import('./DualUploadModal').then(m => ({ default: m.DualUploadModal })));
 const ClearCacheModal = React.lazy(() => import('./ClearCacheModal').then(m => ({ default: m.ClearCacheModal })));
 
-type ActiveSection = 'recent' | 'favorites' | 'folders' | 'profilesearch';
+type ActiveSection = 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv';
 
 registerLocale('en-GB', enGB);
 
@@ -46,7 +46,7 @@ export function MainDashboard({ initialSection = 'recent', initialFolderId = nul
     const { user, logout, isAuthenticated, isLoading: isLoadingUser, currentLang, currentTheme, allowedSections, writableSections } = useUser();
 
     // Compute hidden sections from allowed sections
-    const allSections: ActiveSection[] = ['recent', 'favorites', 'folders', 'profilesearch'];
+    const allSections: ActiveSection[] = ['recent', 'favorites', 'folders', 'profilesearch', 'cctv'];
     const hiddenSections = allSections.filter(s => !allowedSections.includes(s));
 
     // Determine if current section is writable
@@ -70,8 +70,9 @@ export function MainDashboard({ initialSection = 'recent', initialFolderId = nul
                 favorites: '/favorites',
                 folders: '/folders',
                 profilesearch: '/profilesearch',
+                cctv: '/cctv',
             };
-            const order = ['recent', 'favorites', 'folders', 'profilesearch'];
+            const order = ['recent', 'favorites', 'folders', 'profilesearch', 'cctv'];
             const firstAllowed = order.find(s => allowedSections.includes(s as any));
             router.push(firstAllowed ? sectionRoutes[firstAllowed] : '/');
         }
@@ -295,6 +296,7 @@ export function MainDashboard({ initialSection = 'recent', initialFolderId = nul
         else if (section === 'favorites') router.push('/favorites');
         else if (section === 'folders') router.push('/folders');
         else if (section === 'profilesearch') router.push('/profilesearch');
+        else if (section === 'cctv') router.push('/cctv');
     };
 
     const handleFolderClick = (folder: 'images' | 'videos' | 'files') => {

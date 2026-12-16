@@ -20,9 +20,12 @@ interface User {
     profile_view_mode?: 'grid' | 'list';
     tab_permissions?: TabPermission[];
     is_upper_admin?: boolean;
+    is_cctv_admin?: boolean;
+    is_cctv_viewer?: boolean;
+    has_cctv_access?: boolean;
 }
 
-type SectionKey = 'recent' | 'favorites' | 'folders' | 'profilesearch';
+type SectionKey = 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv';
 
 interface UserContextType {
     user: User | undefined;
@@ -98,7 +101,7 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
 
     // Compute allowed and writable sections from tab_permissions
     // 'favorites' is merged with 'recent' (Smart EDMS) — one toggle controls both
-    const allSections: SectionKey[] = ['recent', 'favorites', 'folders', 'profilesearch'];
+    const allSections: SectionKey[] = ['recent', 'favorites', 'folders', 'profilesearch', 'cctv'];
 
     const allowedSections: SectionKey[] = user
         ? (user.tab_permissions
@@ -116,6 +119,13 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
             : [])
         : [];
 
+    if (!user?.has_cctv_access) {
+        const cctvIndex = allowedSections.indexOf('cctv');
+        if (cctvIndex >= 0) {
+            allowedSections.splice(cctvIndex, 1);
+        }
+    }
+
     const writableSections: SectionKey[] = user?.tab_permissions
         ? (() => {
             const writable = user.tab_permissions
@@ -128,7 +138,17 @@ export function UserProvider({ children }: { children: React.ReactNode }) {
             }
             return writable;
         })()
-        : (user?.security_level === 'Editor' || user?.security_level === 'Admin' ? allSections : []);
+        : (user?.security_level === 'Editor' || user?.security_level === 'Admin'
+            ? allSections
+            : []);
+
+    const cctvWriteIndex = writableSections.indexOf('cctv');
+    if (
+        cctvWriteIndex >= 0
+        && (!user?.is_cctv_admin || !allowedSections.includes('cctv'))
+    ) {
+        writableSections.splice(cctvWriteIndex, 1);
+    }
 
     const value = {
         user,

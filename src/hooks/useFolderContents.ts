@@ -1,4 +1,4 @@
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { apiClient } from '../lib/apiClient';
 
 export interface FolderItem {
@@ -84,7 +84,8 @@ export function useFolderContents({
         },
         enabled: isEnabled,
         staleTime: 1000 * 60, // 1 minute
-        placeholderData: keepPreviousData,
+        placeholderData: (previousData, previousQuery) =>
+            previousQuery?.queryKey[1] === parentId ? previousData : undefined,
     });
 }
 

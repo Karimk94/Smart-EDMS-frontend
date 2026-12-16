@@ -387,18 +387,18 @@ export interface HeaderProps {
     isEditor: boolean;
     isSidebarOpen: boolean;
     toggleSidebar: () => void;
-    activeSection?: 'recent' | 'favorites' | 'folders' | 'profilesearch';
+    activeSection?: 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv';
     isLoading?: boolean;
 }
 
 export interface SidebarProps {
     isSidebarOpen: boolean;
-    activeSection: 'recent' | 'favorites' | 'folders' | 'profilesearch';
-    handleSectionChange: (section: 'recent' | 'favorites' | 'folders' | 'profilesearch') => void;
+    activeSection: 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv';
+    handleSectionChange: (section: 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv') => void;
     isShowingFullMemories: boolean;
     t: Function;
     lang: 'en' | 'ar';
-    hiddenSections?: ('recent' | 'favorites' | 'folders' | 'profilesearch')[];
+    hiddenSections?: ('recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv')[];
 }
 
 export interface SearchBarProps {

@@ -19,7 +19,14 @@ const PROXY_RETRY_BASE_DELAY_MS = 500;
 const PROXY_RETRYABLE_STATUSES = new Set([502, 503]);
 
 /** Routes that should get extended timeouts (uploads, AI processing) */
-const LONG_TIMEOUT_ROUTES = ['/upload_document', '/analyze_image', '/add_face', '/recognize_faces', '/analyze_image_stream'];
+const LONG_TIMEOUT_ROUTES = [
+  '/upload_document',
+  '/cctv/incidents/',
+  '/analyze_image',
+  '/add_face',
+  '/recognize_faces',
+  '/analyze_image_stream',
+];
 const LONG_TIMEOUT_MS = 600000; // 10 minutes
 
 /**

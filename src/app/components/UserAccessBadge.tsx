@@ -14,6 +14,8 @@ type HeaderUser = {
   full_name?: string;
   security_level?: string;
   tab_permissions?: UserPermission[];
+  has_cctv_access?: boolean;
+  is_cctv_admin?: boolean;
 };
 
 interface UserAccessBadgeProps {
@@ -30,6 +32,7 @@ const TAB_KEY_MAP: Record<string, TranslationKey> = {
   favorites: 'tabFavorites',
   folders: 'tabFolders',
   profilesearch: 'tabProfileSearch',
+  cctv: 'tabCctv',
   ems_admin: 'tabEmsAdmin',
 };
 
@@ -74,7 +77,7 @@ export const UserAccessBadge: React.FC<UserAccessBadgeProps> = ({
     return null;
   }
 
-  const tabPermissions = user.tab_permissions ?? [];
+  const tabPermissions = [...(user.tab_permissions ?? [])];
 
   const formatTabLabel = (tabKey: string): string => {
     const translationKey = TAB_KEY_MAP[tabKey];

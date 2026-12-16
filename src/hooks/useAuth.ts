@@ -13,6 +13,9 @@ interface User {
     remaining_quota: number;
     is_ems_admin_group_member?: boolean;
     is_docs_supervisor?: boolean;
+    is_cctv_admin?: boolean;
+    is_cctv_viewer?: boolean;
+    has_cctv_access?: boolean;
     is_upper_admin?: boolean;
     view_mode?: 'grid' | 'list';
     profile_view_mode?: 'grid' | 'list';

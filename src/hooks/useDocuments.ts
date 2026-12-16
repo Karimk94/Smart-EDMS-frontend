@@ -3,7 +3,7 @@ import { Document } from '../models/Document';
 import { PersonOption } from '../models/PersonOption';
 import { apiClient } from '../lib/apiClient';
 
-type ActiveSection = 'recent' | 'favorites' | 'folders' | 'profilesearch';
+type ActiveSection = 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv';
 
 interface UseDocumentsParams {
     activeSection: ActiveSection;
@@ -126,7 +126,7 @@ export function useDocuments({
 
             let endpoint = '';
             let dataKey = 'documents';
-            if (activeSection === 'profilesearch') {
+            if (activeSection === 'profilesearch' || activeSection === 'cctv') {
                 return { documents: [], total_pages: 1 };
             }
 

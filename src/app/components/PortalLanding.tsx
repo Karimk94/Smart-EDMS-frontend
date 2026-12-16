@@ -17,7 +17,7 @@ interface SystemCard {
     description: string;
     icon: React.ReactNode | string;
     href: string;
-    tabKey?: 'recent' | 'favorites' | 'folders' | 'profilesearch';
+    tabKey?: 'recent' | 'favorites' | 'folders' | 'profilesearch' | 'cctv';
     accessKey?: 'admin' | 'ems-admin';
     isExternal?: boolean;
     color: string;
@@ -55,6 +55,15 @@ const getSystems = (t: TFunction): SystemCard[] => [
         href: '/profilesearch',
         tabKey: 'profilesearch',
         color: 'from-blue-600 to-blue-800',
+    },
+    {
+        id: 'cctv',
+        title: t('cctv'),
+        description: t('cctvDesc'),
+        icon: '/cctv.svg',
+        href: '/cctv',
+        tabKey: 'cctv',
+        color: 'from-slate-700 to-slate-900',
     },
     {
         id: 'admin',

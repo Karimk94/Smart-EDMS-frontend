@@ -88,6 +88,7 @@ test('CCTV list shows skeletons instead of stale results while fetching', () => 
                 data: { incidents: [incident], total_incidents: 1, total_pages: 3 },
             }),
             useCreateCctvIncident: () => ({}),
+            useUploadCctvEvidence: () => ({}),
         },
         '../../lib/apiClient': {},
         '../components/CctvIncidentCard': { CctvIncidentCard: () => React.createElement('p', null, 'incident card') },
@@ -119,6 +120,82 @@ test('CCTV list shows skeletons instead of stale results while fetching', () => 
     const loading = render();
     assert.match(loading, /animate-pulse/);
     assert.doesNotMatch(loading, /incident card/);
+});
+
+test('incident cards preserve legacy fields, status date colours and permitted actions', () => {
+    const { CctvIncidentCard } = loadComponent(
+        path.join('src', 'app', 'components', 'CctvIncidentCard.tsx'),
+        { 'next/image': { __esModule: true, default: Empty } },
+    );
+    const render = (status, canManage = true, overrides = {}) => renderToStaticMarkup(
+        React.createElement(CctvIncidentCard, {
+            incident: {
+                ...incident, status, incident_date: '2026-12-11',
+                incident_time: '2026-12-11T07:40:00', bus_plate_number: 'Q-37031',
+                bus_depot: 'Khawaneej Depot', location: 'Dubai',
+                ...overrides,
+            },
+            lang: 'en', t: (key) => key, canManage, isUploading: false,
+            uploadDisabled: false, onOpen() {}, onUpload() {},
+        }),
+    );
+    for (const [status, color] of [['0', 'bg-red-600'], ['1', 'bg-amber-500'], ['2', 'bg-emerald-600'], ['other', 'bg-blue-600']]) {
+        assert.match(render(status), new RegExp(color));
+    }
+    const html = render('1');
+    for (const text of ['11', 'Dec', '2026', '7:40 AM', 'Q-37031', 'Khawaneej Depot', 'Dubai', 'cctvAddFiles', 'open']) {
+        assert.ok(html.includes(text), `Missing ${text}`);
+    }
+    assert.doesNotMatch(render('1', false), /cctvAddFiles/);
+    const missing = render('0', true, { incident_date: null, incident_time: null });
+    assert.match(missing, /cctvIncidentTime:<\/strong> —/);
+    assert.doesNotMatch(missing, /Invalid Date/);
+});
+
+test('incident card open and add files actions target the displayed incident', () => {
+    const react = { ...React, useState: (value) => [value, () => {}], useEffect: () => {} };
+    const { CctvIncidentCard } = loadComponent(
+        path.join('src', 'app', 'components', 'CctvIncidentCard.tsx'),
+        { react: { __esModule: true, ...react, default: react }, 'next/image': { __esModule: true, default: Empty } },
+    );
+    const actions = [];
+    const tree = CctvIncidentCard({
+        incident, lang: 'en', t: (key) => key, canManage: true,
+        isUploading: false, uploadDisabled: false,
+        onOpen: (item) => actions.push(['open', item.incident_number]),
+        onUpload: (item) => actions.push(['upload', item.incident_number]),
+    });
+    const buttons = [];
+    function collect(element) {
+        if (!React.isValidElement(element)) return;
+        if (element.type === 'button') buttons.push(element);
+        React.Children.forEach(element.props.children, collect);
+    }
+    collect(tree);
+    buttons.forEach((button) => button.props.onClick());
+    assert.deepEqual(actions, [['open', 'INC-1'], ['open', 'INC-1'], ['upload', 'INC-1']]);
+});
+
+test('evidence upload targets the selected incident and refreshes its data', async () => {
+    const invalidated = [];
+    let request;
+    const { useUploadCctvEvidence } = loadComponent(path.join('src', 'hooks', 'useCctv.ts'), {
+        '@tanstack/react-query': {
+            useMutation: (options) => options,
+            useQueryClient: () => ({ invalidateQueries: (options) => invalidated.push(options.queryKey) }),
+        },
+        '../lib/apiClient': {
+            apiClient: { post: async (url, body) => { request = { url, body }; return {}; } },
+        },
+    });
+    const mutation = useUploadCctvEvidence();
+    const file = new File(['evidence'], 'video.mp4', { type: 'video/mp4' });
+    const args = { incidentNumber: 'INC/1', file };
+    const result = await mutation.mutationFn(args);
+    mutation.onSuccess(result, args);
+    assert.equal(request.url, '/api/cctv/incidents/INC%2F1/files');
+    assert.equal(request.body.get('file'), file);
+    assert.deepEqual(invalidated, [['cctv', 'incident', 'INC/1'], ['cctv', 'incidents']]);
 });
 
 test('shared pager navigates to first and last pages and disables boundary buttons', () => {

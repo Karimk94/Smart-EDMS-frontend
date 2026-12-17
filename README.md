@@ -480,7 +480,8 @@ Located at `/cctv`, the CCTV page recreates the PTA incident-evidence workflow i
 When a user with CCTV group membership signs in and no CCTV permission row exists yet, Smart EDMS creates the `cctv` permission once. This includes users auto-provisioned on first login. An explicit administrator-disabled row is preserved and is not re-enabled automatically.
 
 - Searches `LKP_PTA_CCTV_INC` by incident number, bus, depot, driver, route, location, cause, status, and date range
-- Displays incident cards with evidence counts and generated video thumbnails
+- Displays incident cards with the incident date, time, plate, depot, location, evidence counts and video thumbnail; date colours follow the legacy status (0 red, 1 orange, 2 green, other blue)
+- Allows CCTV administrators to add files directly from an incident card
 - Opens each incident's videos, pictures, and documents in separate evidence views
 - Supports incident create/update, multi-file evidence upload, ZIP download, and Excel export for CCTV administrators
 - Maps evidence to EDMS profile `S322` and validates every evidence request against the incident and DMS trustees

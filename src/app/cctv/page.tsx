@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useRouter, useSearchParams } from 'next/navigation';
-import React, { FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
+import React, { ChangeEvent, FormEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
     CctvIncident,
     CctvIncidentCreateValues,
@@ -12,6 +12,7 @@ import {
     useCctvIncidents,
     useCctvOptions,
     useCreateCctvIncident,
+    useUploadCctvEvidence,
 } from '../../hooks/useCctv';
 import { apiClient } from '../../lib/apiClient';
 import { CctvIncidentCard } from '../components/CctvIncidentCard';
@@ -107,6 +108,8 @@ function CctvPageContent() {
     const searchParams = useSearchParams();
     const t = useTranslations(currentLang);
     const { showToast } = useToast();
+    const uploadInputRef = useRef<HTMLInputElement>(null);
+    const uploadIncidentRef = useRef<string | null>(null);
     const [isClient, setIsClient] = useState(false);
     const [isSidebarOpen, setIsSidebarOpen] = useState(true);
     const [draftFilters, setDraftFilters] = useState<CctvIncidentFilters>(INITIAL_FILTERS);
@@ -116,6 +119,7 @@ function CctvPageContent() {
     const [selectedIncident, setSelectedIncident] = useState<string | null>(null);
     const [isCreating, setIsCreating] = useState(false);
     const [isExporting, setIsExporting] = useState(false);
+    const [uploadingIncident, setUploadingIncident] = useState<string | null>(null);
     const hasCctvAccess = allowedSections.includes('cctv');
 
     const optionsQuery = useCctvOptions(isAuthenticated && hasCctvAccess);
@@ -126,6 +130,7 @@ function CctvPageContent() {
         isAuthenticated && hasCctvAccess,
     );
     const createIncident = useCreateCctvIncident();
+    const uploadEvidence = useUploadCctvEvidence();
     const options = optionsQuery.data || EMPTY_OPTIONS;
 
     useEffect(() => {
@@ -186,6 +191,26 @@ function CctvPageContent() {
         setDraftFilters(INITIAL_FILTERS);
         setFilters(INITIAL_FILTERS);
         setPage(1);
+    };
+
+    const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(event.target.files || []);
+        const incidentNumber = uploadIncidentRef.current;
+        event.target.value = '';
+        if (!files.length || !incidentNumber) return;
+        setUploadingIncident(incidentNumber);
+        let uploaded = 0;
+        try {
+            for (const file of files) {
+                await uploadEvidence.mutateAsync({ incidentNumber, file });
+                uploaded += 1;
+            }
+            showToast(t('cctvUploadComplete').replace('{count}', String(uploaded)), 'success');
+        } catch (error) {
+            showToast(error instanceof Error ? error.message : t('cctvUploadFailed'), 'error');
+        } finally {
+            setUploadingIncident(null);
+        }
     };
 
     const handleExport = async () => {
@@ -468,6 +493,7 @@ function CctvPageContent() {
                         </div>
                     )}
 
+                    <input ref={uploadInputRef} type="file" multiple className="hidden" onChange={handleUpload} />
                     {incidentsQuery.isError ? (
                         <div className="rounded-xl border border-red-200 bg-red-50 p-8 text-center dark:border-red-900/50 dark:bg-red-950/20">
                             <h2 className="font-semibold text-red-800 dark:text-red-300">
@@ -487,15 +513,15 @@ function CctvPageContent() {
                     ) : incidentsQuery.isFetching ? (
                         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
                             {Array.from({ length: 6 }).map((_, index) => (
-                                <div
-                                    key={index}
-                                    className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-[#303030]"
-                                >
-                                    <div className="aspect-video animate-pulse bg-gray-200 dark:bg-gray-700" />
-                                    <div className="space-y-3 p-4">
-                                        <div className="h-4 w-2/3 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                                        <div className="h-3 w-full animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-                                        <div className="h-3 w-1/2 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
+                                <div key={index} className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-[#303030]">
+                                    <div className="flex">
+                                        <div className="w-20 shrink-0 animate-pulse bg-gray-200 dark:bg-gray-700 sm:w-24" />
+                                        <div className="flex-1 space-y-3 p-4">
+                                            <div className="h-4 w-2/3 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
+                                            {Array.from({ length: 5 }).map((__, line) => (
+                                                <div key={line} className="h-3 w-full animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
+                                            ))}
+                                        </div>
                                     </div>
                                 </div>
                             ))}
@@ -527,7 +553,14 @@ function CctvPageContent() {
                                             incident={incident}
                                             lang={currentLang}
                                             t={t}
+                                            canManage={canManage}
+                                            isUploading={uploadingIncident === incident.incident_number}
+                                            uploadDisabled={uploadingIncident !== null}
                                             onOpen={(item) => setSelectedIncident(item.incident_number)}
+                                            onUpload={(item) => {
+                                                uploadIncidentRef.current = item.incident_number;
+                                                uploadInputRef.current?.click();
+                                            }}
                                         />
                                     ))}
                                 </div>

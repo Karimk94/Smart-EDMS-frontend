@@ -246,10 +246,10 @@ export function useUpdateCctvIncident(incidentNumber: string) {
     });
 }
 
-export function useUploadCctvEvidence(incidentNumber: string) {
+export function useUploadCctvEvidence() {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: (file: File) => {
+        mutationFn: ({ incidentNumber, file }: { incidentNumber: string; file: File }) => {
             const formData = new FormData();
             formData.append('file', file);
             return apiClient.post<{ doc_id: number; attachment: CctvAttachment }>(
@@ -257,7 +257,7 @@ export function useUploadCctvEvidence(incidentNumber: string) {
                 formData,
             );
         },
-        onSuccess: () => {
+        onSuccess: (_data, { incidentNumber }) => {
             queryClient.invalidateQueries({
                 queryKey: ['cctv', 'incident', incidentNumber],
             });

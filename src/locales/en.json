@@ -310,6 +310,7 @@
   "cctvExportFailed": "The CCTV incident export failed.",
   "cctvOptionsUnavailable": "Some incident lookup options are unavailable.",
   "cctvUploadEvidence": "Upload Evidence",
+  "cctvAddFiles": "Add Files",
   "cctvUploadComplete": "{count} evidence file(s) uploaded.",
   "cctvUploadFailed": "CCTV evidence upload failed.",
   "cctvDownloadAll": "Download All",

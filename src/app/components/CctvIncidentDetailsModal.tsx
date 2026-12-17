@@ -68,7 +68,7 @@ export function CctvIncidentDetailsModal({
     const { showToast } = useToast();
     const { data, isLoading, error, refetch } = useCctvIncident(incidentNumber);
     const updateIncident = useUpdateCctvIncident(incidentNumber);
-    const uploadEvidence = useUploadCctvEvidence(incidentNumber);
+    const uploadEvidence = useUploadCctvEvidence();
     const [activeTab, setActiveTab] = useState<EvidenceTab>('all');
     const [selectedEvidence, setSelectedEvidence] = useState<CctvAttachment | null>(null);
     const [isEditing, setIsEditing] = useState(false);
@@ -123,7 +123,7 @@ export function CctvIncidentDetailsModal({
         let uploaded = 0;
         try {
             for (const file of files) {
-                await uploadEvidence.mutateAsync(file);
+                await uploadEvidence.mutateAsync({ incidentNumber, file });
                 uploaded += 1;
             }
             await refetch();

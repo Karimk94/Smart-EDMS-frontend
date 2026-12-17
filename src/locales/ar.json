@@ -309,6 +309,7 @@
   "cctvExportFailed": "تعذر تصدير نتائج حوادث المراقبة.",
   "cctvOptionsUnavailable": "بعض قوائم بيانات الحوادث غير متاحة.",
   "cctvUploadEvidence": "رفع الأدلة",
+  "cctvAddFiles": "إضافة ملفات",
   "cctvUploadComplete": "تم رفع {count} من ملفات الأدلة.",
   "cctvUploadFailed": "تعذر رفع أدلة المراقبة.",
   "cctvDownloadAll": "تنزيل الكل",

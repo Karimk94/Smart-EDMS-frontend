@@ -74,7 +74,8 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
                         </Link>
                         <Link href="/admin">
                             <h1 className="text-xl font-bold text-gray-900 dark:text-white ml-4 cursor-pointer">
-                                Smart <span className="text-green-500">Admin</span>
+                                <span className="bg-gradient-to-r from-sky-800 to-blue-600 dark:from-white dark:to-sky-300 bg-clip-text text-transparent">Smart</span>{' '}
+                                <span className="bg-gradient-to-r from-green-700 via-green-600 to-emerald-600 dark:from-green-400 dark:via-green-400 dark:to-emerald-400 bg-clip-text text-transparent">Admin</span>
                             </h1>
                         </Link>
                         {/* Language Toggle — same style as dashboard */}

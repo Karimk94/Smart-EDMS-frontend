@@ -63,7 +63,7 @@ const getSystems = (t: TFunction): SystemCard[] => [
         icon: '/cctv.svg',
         href: '/cctv',
         tabKey: 'cctv',
-        color: 'from-slate-700 to-slate-900',
+        color: 'from-blue-600 to-blue-800',
     },
     {
         id: 'admin',

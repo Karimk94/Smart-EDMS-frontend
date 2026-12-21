@@ -251,7 +251,7 @@ Smart EDMS/
 │   │   ├── useEmsAdminAuth.ts        # EMS admin access check
 │   │   ├── useQuota.ts               # User storage quota query
 │   │   ├── useSystemOperations.ts    # System-level operations (cache clear)
-│   │   ├── useUserPreferences.ts     # Language and theme preferences
+│   │   ├── useUserPreferences.ts     # Language, theme, layout, and Recents/Folders zoom preferences
 │   │   ├── useDebouncedValue.ts      # Debounced value hook for search inputs
 │   │   └── useFocusTrap.ts           # Focus trap for accessible modal dialogs
 │   │

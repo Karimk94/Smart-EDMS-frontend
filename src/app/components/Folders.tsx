@@ -9,10 +9,13 @@ import { useDeleteFolder, useMoveItemsMutation, useRenameFolder } from '../../ho
 import { useMoveModalFolders } from '../../hooks/useMoveModalFolders';
 import { useAuth } from '../../hooks/useAuth';
 import { useUserPreferences } from '../../hooks/useUserPreferences';
+import { useFolderZoomPreference } from '../../hooks/useRecentZoomPreference';
 import { Document } from '../../models/Document';
 import { useToast } from '../context/ToastContext';
 import { LoadingButton } from './LoadingButton';
 import { Spinner } from './Spinner';
+import { GridZoomControls } from './GridZoomControls';
+import { getGridZoomStyle } from '../../lib/recentZoom';
 
 // Lazy-loaded modals — only loaded when user opens them via context menu
 const CreateFolderModal = React.lazy(() => import('./CreateFolderModal').then(m => ({ default: m.CreateFolderModal })));
@@ -275,6 +278,70 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
     const isMoveFoldersRefreshing = isMoveFoldersFetching && moveFolderItems.length > 0;
 
     const { showToast, removeToast } = useToast();
+    const {
+        zoom: folderZoom,
+        isSaving: isFolderZoomSaving,
+        zoomIn: zoomFolderIn,
+        zoomOut: zoomFolderOut,
+        resetZoom: resetFolderZoom,
+    } = useFolderZoomPreference(
+        user?.folder_zoom,
+        () => showToast(t('failedToSaveFolderZoom'), 'error'),
+    );
+
+    useEffect(() => {
+        const gridArea = gridAreaRef.current;
+        if (!gridArea || viewMode !== 'grid') {
+            return;
+        }
+
+        const handleZoomWheel = (event: WheelEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.deltaY === 0) {
+                return;
+            }
+
+            event.preventDefault();
+            if (event.deltaY < 0) {
+                zoomFolderIn();
+            } else {
+                zoomFolderOut();
+            }
+        };
+
+        gridArea.addEventListener('wheel', handleZoomWheel, { passive: false });
+        return () => gridArea.removeEventListener('wheel', handleZoomWheel);
+    }, [viewMode, zoomFolderIn, zoomFolderOut]);
+
+    useEffect(() => {
+        if (viewMode !== 'grid') {
+            return;
+        }
+
+        const handleZoomKeyDown = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey)) {
+                return;
+            }
+
+            const target = event.target as HTMLElement | null;
+            if (target?.matches('input, textarea, select, [contenteditable="true"]')) {
+                return;
+            }
+
+            if (event.key === '+' || event.key === '=') {
+                event.preventDefault();
+                zoomFolderIn();
+            } else if (event.key === '-' || event.key === '_') {
+                event.preventDefault();
+                zoomFolderOut();
+            } else if (event.key === '0') {
+                event.preventDefault();
+                resetFolderZoom();
+            }
+        };
+
+        document.addEventListener('keydown', handleZoomKeyDown);
+        return () => document.removeEventListener('keydown', handleZoomKeyDown);
+    }, [resetFolderZoom, viewMode, zoomFolderIn, zoomFolderOut]);
 
     const selectedFiles = items.filter((item) => selectedFileIds.has(String(item.id)) && item.type === 'file');
     const selectedFileCount = selectedFiles.length;
@@ -1946,6 +2013,18 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
                             </button>
                         </div>
 
+                        {viewMode === 'grid' && (
+                            <GridZoomControls
+                                zoom={folderZoom}
+                                isSaving={isFolderZoomSaving}
+                                onZoomIn={zoomFolderIn}
+                                onZoomOut={zoomFolderOut}
+                                onReset={resetFolderZoom}
+                                labelKey="folderZoom"
+                                t={t}
+                            />
+                        )}
+
                         {isEditor && (
                             <button
                                 onClick={toggleSelectionMode}
@@ -2122,7 +2201,16 @@ export const Folders: React.FC<FoldersProps> = ({ onFolderClick, onDocumentClick
 
                             <div className="mb-4">
                                 {viewMode === 'grid' ? (
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                                    <div
+                                        className="folder-document-grid grid gap-4"
+                                        style={getGridZoomStyle(folderZoom, {
+                                            xs: 2,
+                                            sm: 3,
+                                            md: 4,
+                                            lg: 5,
+                                            xl: 5,
+                                        })}
+                                    >
                                 {groups.map((group, gIdx) => (
                                     <React.Fragment key={`grid-${gIdx}`}>
                                         {group.title && (

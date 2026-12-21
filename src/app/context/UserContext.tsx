@@ -18,6 +18,8 @@ interface User {
     remaining_quota: number;
     view_mode?: 'grid' | 'list';
     profile_view_mode?: 'grid' | 'list';
+    recent_zoom?: number;
+    folder_zoom?: number;
     tab_permissions?: TabPermission[];
     is_upper_admin?: boolean;
     is_cctv_admin?: boolean;

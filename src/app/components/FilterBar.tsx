@@ -1,6 +1,7 @@
 "use client";
 
 import Image from 'next/image';
+import type { ReactNode } from 'react';
 
 import { PersonOption } from '../../models/PersonOption';
 import { AdvancedFilters } from './AdvancedFilters';
@@ -29,6 +30,7 @@ interface FilterBarProps {
     t: Function;
     lang: 'en' | 'ar';
     theme: 'light' | 'dark';
+    zoomControls?: ReactNode;
 }
 
 /**
@@ -38,7 +40,7 @@ export function FilterBar({
     apiURL, selectedTags, setSelectedTags, selectedYears, setSelectedYears,
     dateFrom, setDateFrom, dateTo, setDateTo, selectedPerson, setSelectedPerson,
     personCondition, setPersonCondition, filterMediaType, setFilterMediaType,
-    hasActiveFilters, onClearFilters, onPageReset, t, lang, theme
+    hasActiveFilters, onClearFilters, onPageReset, t, lang, theme, zoomControls
 }: FilterBarProps) {
     return (
         <div className="flex items-center gap-2 -mt-2 mb-2 pb-2 border-b border-gray-200 dark:border-gray-700 justify-end sm:-mt-3 lg:-mt-4">
@@ -70,6 +72,7 @@ export function FilterBar({
                 lang={lang}
                 theme={theme}
             />
+            {zoomControls}
             {hasActiveFilters && (
                 <button
                     onClick={onClearFilters}

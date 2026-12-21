@@ -343,6 +343,7 @@ export interface DocumentListProps {
     processingDocs: number[];
     enableCollage?: boolean;
     showFavoriteButton?: boolean;
+    gridZoom?: number;
 
     lang: 'en' | 'ar';
     t: Function;

@@ -20,6 +20,7 @@ interface UseDocumentsParams {
     lang: 'en' | 'ar';
     reviewStatus?: 'verified' | null;
     isEnabled?: boolean;
+    pageSize?: number;
 }
 
 interface DocumentsResponse {
@@ -55,7 +56,8 @@ export function useDocuments({
     filterMediaType,
     lang,
     reviewStatus,
-    isEnabled = true
+    isEnabled = true,
+    pageSize = 20
 }: UseDocumentsParams) {
     return useQuery({
         queryKey: [
@@ -72,7 +74,8 @@ export function useDocuments({
             selectedYears,
             filterMediaType,
             lang,
-            reviewStatus
+            reviewStatus,
+            pageSize
         ],
         queryFn: async ({ signal }): Promise<DocumentsResponse> => {
             // Folders section logic handled separately unless inside standard folders
@@ -82,7 +85,7 @@ export function useDocuments({
 
             const params = new URLSearchParams();
             params.append('page', String(currentPage));
-            params.append('pageSize', '20');
+            params.append('pageSize', String(pageSize));
             params.append('lang', lang);
 
             if (searchTerm) params.append('search', searchTerm);

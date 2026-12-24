@@ -673,6 +673,37 @@ The `web.config` file is pre-configured for deployment on Windows IIS:
 - Node.js production mode with logging enabled
 - Excludes the `/PTAEDMS` sub-application path from rewrites
 
+### EDMS Backlog Uploader desktop bridge
+
+The production Smart EDMS server exposes a dedicated, server-side bridge for the desktop control client:
+
+```text
+GET  https://edmsweb/api/backlog-uploader/connection
+*    https://edmsweb/api/backlog-uploader/{backend-path}
+```
+
+The connection route performs a non-secret reachability check against the configured EDMS API. Other requests are forwarded to the same backend API path. For example:
+
+```text
+https://edmsweb/api/backlog-uploader/auth/login
+    -> {NEXT_PUBLIC_FLASK_API_URL}/api/auth/login
+
+https://edmsweb/api/backlog-uploader/admin/backlog-import/runs
+    -> {NEXT_PUBLIC_FLASK_API_URL}/api/admin/backlog-import/runs
+```
+
+The bridge:
+
+- keeps the EDMS API private from the workstation
+- preserves the FastAPI session cookie on the `edmsweb` response
+- identifies requests as `EDMS-Backlog-Uploader-Desktop`
+- forwards an IIS Windows identity as `X-Remote-User` for `/auth/sso`
+- avoids retrying mutating desktop requests that could create duplicate runs or templates
+- exposes no Oracle, DMS, or API credentials
+- transports backend errors as an `X-EDMS-Upstream-Status` envelope so IIS does not replace JSON authentication failures with an HTML 400/401 page
+
+Production deployment must keep `NEXT_PUBLIC_FLASK_API_URL` in `.env.production` pointed to the EDMS API address reachable from the Smart EDMS server. IIS must also retain the `AUTH_USER`, `LOGON_USER`, `REMOTE_USER`, and `UNENCRYPTED_USER` server variables configured in `web.config` if Windows-integrated sign-in is enabled.
+
 ---
 
 ## Backend API Dependency
